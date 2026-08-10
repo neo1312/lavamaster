@@ -36,3 +36,8 @@ docker-compose.override.yml
 # PostgreSQL
 pgdata/
 postgres_data/
+
+# Impresor térmico local
+ticket_printer/config.ini
+ticket_printer/.venv/
+ticket_printer/*.log

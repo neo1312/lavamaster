@@ -139,6 +139,11 @@ LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'home'
 LOGOUT_REDIRECT_URL = 'login'
 
+# Impresora térmica local (máquina Windows en la misma red del navegador)
+# El navegador envía la señal directo a esta URL; el VPS no la alcanza.
+THERMAL_PRINTER_URL = os.getenv('THERMAL_PRINTER_URL', '')
+THERMAL_PRINTER_SECRET = os.getenv('THERMAL_PRINTER_SECRET', '')
+
 # Django REST Framework
 
 REST_FRAMEWORK = {

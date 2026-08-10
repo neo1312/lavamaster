@@ -26,7 +26,7 @@ class OrderViewSet(
     )
     serializer_class = OrderSerializer
     permission_classes = [IsCashierOrAdmin]
-    filterset_fields = ('status', 'customer')
+    filterset_fields = ('status', 'customer', 'number')
 
     def get_queryset(self):
         queryset = super().get_queryset()

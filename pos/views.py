@@ -1,9 +1,15 @@
+import io
 import json
+import re
+import zipfile
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -286,6 +292,8 @@ def pos_order_detail(request, pk):
         'next_statuses': next_statuses,
         'timeline': timeline,
         'active_page': 'pos',
+        'thermal_printer_url': settings.THERMAL_PRINTER_URL,
+        'thermal_printer_secret': settings.THERMAL_PRINTER_SECRET,
     })
 
 
@@ -294,3 +302,59 @@ def pos_order_ticket(request, pk):
     from orders.ticket import ticket_context
     order = get_object_or_404(Order, pk=pk)
     return render(request, 'orders/ticket.html', ticket_context(order))
+
+
+@login_required
+def pos_order_ticket_pdf(request, pk):
+    from orders.ticket import ticket_pdf
+    order = get_object_or_404(Order, pk=pk)
+    return ticket_pdf(order)
+
+
+TICKET_PRINTER_DIR = Path(settings.BASE_DIR) / 'ticket_printer'
+INSTALLER_ZIP_EXCLUDES = {'.venv', '__pycache__'}
+
+
+def _build_installer_zip(server_url):
+    """Zip con el paquete del impresor, listo para descomprimir en Windows."""
+    buf = io.BytesIO()
+    root = 'impresor-ticket'
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted(TICKET_PRINTER_DIR.rglob('*')):
+            if path.is_dir():
+                continue
+            parts = set(path.relative_to(TICKET_PRINTER_DIR).parts)
+            if parts & INSTALLER_ZIP_EXCLUDES:
+                continue
+            if path.name == 'config.ini' or path.suffix == '.log':
+                continue
+            if path.name == 'config.ini.example':
+                text = re.sub(
+                    r'(?m)^server = .*',
+                    f'server = {server_url}',
+                    path.read_text(encoding='utf-8'),
+                )
+                zf.writestr(f'{root}/config.ini.example', text)
+                continue
+            zf.write(path, f'{root}/{path.name}')
+    return buf.getvalue()
+
+
+@login_required
+@require_http_methods(['GET'])
+def pos_printer_docs(request):
+    return render(request, 'pos/printer_docs.html', {
+        'active_page': 'docs',
+        'server_url': f'{request.scheme}://{request.get_host()}',
+    })
+
+
+@login_required
+@require_http_methods(['GET'])
+def pos_printer_download(request):
+    server_url = f'{request.scheme}://{request.get_host()}'
+    response = HttpResponse(
+        _build_installer_zip(server_url), content_type='application/zip'
+    )
+    response['Content-Disposition'] = 'attachment; filename="impresor-ticket.zip"'
+    return response

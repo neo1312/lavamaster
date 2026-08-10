@@ -103,3 +103,19 @@ class RoleAccessTests(TestCase):
         self.assertEqual(self.client.get('/pos/orders/?status=on_wash').status_code, 200)
         self.assertEqual(self.client.get('/pos/orders/?date=all').status_code, 200)
         self.assertEqual(self.client.get('/pos/orders/?status=received&date=all').status_code, 200)
+
+    def test_order_api_filters_by_number(self):
+        api = APIClient()
+        api.force_authenticate(self.cashier)
+        response = api.get(f'/api/orders/?number={self.order.number}')
+        self.assertEqual(response.status_code, 200)
+        results = response.data['results']
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]['id'], self.order.pk)
+        self.assertEqual(results[0]['ticket_number'], self.order.ticket_number)
+
+    def test_order_ticket_pdf_web_route(self):
+        self.client.force_login(self.cashier)
+        response = self.client.get(f'/pos/orders/{self.order.pk}/ticket/pdf/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')

@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+{% block title %}Instalar impresora de tickets — Lavamaster{% endblock %}
+{% block head %}
+<style>
+    .docs code {
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: .4rem;
+        padding: .1rem .4rem;
+        font-family: Consolas, Menlo, monospace;
+        font-size: .9em;
+    }
+    .docs ol { margin: 0 0 .5rem; padding-left: 1.3rem; }
+    .docs ol li { margin-bottom: .4rem; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="page-head">
+    <h1>🖨️ Instalar impresora de tickets</h1>
+    <a class="btn btn-primary" href="{% url 'pos_printer_download' %}">⬇️ Descargar impresor-ticket.zip</a>
+</div>
+
+<div class="docs">
+    <p>Sigue estos pasos en la <strong>computadora Windows donde está conectada la impresora térmica</strong>. Al terminar, el botón <strong>🖨️ Imprimir ticket</strong> imprimirá directo en la térmica (sin abrir el PDF).</p>
+
+    <div class="card">
+        <h2>1️⃣ Instalar Python</h2>
+        <ol>
+            <li>Descarga Python 3.9+ de <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">python.org</a>.</li>
+            <li>Al instalarlo, marca la casilla <strong>“Add python.exe to PATH”</strong>.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h2>2️⃣ Descargar y descomprimir</h2>
+        <ol>
+            <li>Da clic en <strong>⬇️ Descargar</strong> (arriba a la derecha).</li>
+            <li>Descomprime <code>impresor-ticket.zip</code> en el escritorio o en una carpeta fija.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h2>3️⃣ Instalar dependencias</h2>
+        <p>Doble clic en <code>setup.bat</code> dentro de la carpeta. Espera a que termine: instala todo automáticamente.</p>
+    </div>
+
+    <div class="card">
+        <h2>4️⃣ Configurar</h2>
+        <p>Copia <code>config.ini.example</code> → <code>config.ini</code> y edítalo con el bloc de notas:</p>
+        <div class="table-wrap">
+            <table class="data">
+                <thead><tr><th>Campo</th><th>Qué poner</th></tr></thead>
+                <tbody>
+                    <tr><td><code>server</code></td><td>Ya viene con <code>{{ server_url }}</code> (este sitio). No lo cambies.</td></tr>
+                    <tr><td><code>username</code></td><td>Tu usuario del POS, p. ej. <code>admin</code>.</td></tr>
+                    <tr><td><code>password</code></td><td>Déjalo vacío; lo pide la primera vez (se guarda el refresh token).</td></tr>
+                    <tr><td><code>printer</code></td><td>Nombre exacto de la impresora en Windows. Vacío = usar la predeterminada.</td></tr>
+                    <tr><td><code>port</code></td><td><code>8765</code> (no lo cambies a menos que choque con otro programa).</td></tr>
+                    <tr><td><code>dpi</code></td><td><code>0</code> normalmente; <code>203</code> o <code>300</code> si la impresora corta el ticket.</td></tr>
+                    <tr><td><code>secret</code></td><td>Vacío. Solo se llena si el administrador activó <code>THERMAL_PRINTER_SECRET</code>.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>5️⃣ Probar</h2>
+        <ol>
+            <li>Busca una orden cualquiera y anota su número (p. ej. <code>000004</code>).</li>
+            <li>Abre una terminal dentro de la carpeta (clic derecho → “Terminal”).</li>
+            <li>Escribe <code>listener.py --once 000004</code> y presiona Enter.</li>
+            <li>Debe imprimir el ticket en la térmica.</li>
+        </ol>
+        <p>Si funciona, el botón <strong>🖨️ Imprimir ticket</strong> de cada orden imprimirá directo.</p>
+    </div>
+
+    <div class="card">
+        <h2>6️⃣ Dejar siempre encendido (opcional)</h2>
+        <ol>
+            <li>Presiona <code>Win + R</code>, escribe <code>shell:startup</code> y Enter.</li>
+            <li>Crea un acceso directo a <code>listener.py</code> dentro de esa carpeta: arranca junto con Windows.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h2>🔧 Problemas comunes</h2>
+        <div class="table-wrap">
+            <table class="data">
+                <thead><tr><th>Problema</th><th>Solución</th></tr></thead>
+                <tbody>
+                    <tr><td>El botón abre el PDF en vez de imprimir</td><td>El navegador no alcanza al listener: revisa que <code>listener.py</code> esté corriendo y que el firewall de Windows permita el puerto <code>8765</code>.</td></tr>
+                    <tr><td>“No existe config.ini”</td><td>Olvidaste copiar <code>config.ini.example</code> → <code>config.ini</code>.</td></tr>
+                    <tr><td>Error al instalar dependencias</td><td>Ejecuta <code>setup.bat</code> de nuevo; si sigue fallando, revisa que Python esté instalado y en el PATH.</td></tr>
+                    <tr><td>La térmica imprime cortado o muy pequeño</td><td>Revisa el tamaño de papel del driver (80mm / 58mm) y ajusta <code>dpi</code> en el <code>config.ini</code>.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

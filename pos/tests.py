@@ -101,3 +101,49 @@ class PosCreateOrderTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'Órdenes</h2>')
         self.assertNotContains(response, 'date=today')
+
+
+class PosPrinterDocsTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            'admin', 'admin@test.local', 'pass', role=User.Role.ADMIN
+        )
+        self.client.force_login(self.admin)
+
+    def test_docs_page_shows_install_guide(self):
+        response = self.client.get('/pos/docs/impresora/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Instalar impresora de tickets')
+        self.assertContains(response, 'setup.bat')
+        self.assertContains(response, 'config.ini')
+
+    def test_docs_page_requires_login(self):
+        self.client.logout()
+        self.assertEqual(self.client.get('/pos/docs/impresora/').status_code, 302)
+
+    def test_download_zip_contains_package_and_prefills_server(self):
+        import zipfile
+        from io import BytesIO
+
+        response = self.client.get('/pos/docs/impresora/descargar/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/zip')
+        self.assertEqual(
+            response['Content-Disposition'], 'attachment; filename="impresor-ticket.zip"'
+        )
+
+        with zipfile.ZipFile(BytesIO(response.content)) as zf:
+            names = zf.namelist()
+            for expected in ('listener.py', 'setup.bat', 'requirements.txt', 'README.md'):
+                self.assertIn(f'impresor-ticket/{expected}', names)
+            self.assertIn('impresor-ticket/config.ini.example', names)
+            self.assertNotIn('impresor-ticket/config.ini', names)
+
+            example = zf.read('impresor-ticket/config.ini.example').decode()
+        self.assertIn('server = http://testserver', example)
+
+    def test_download_requires_login(self):
+        self.client.logout()
+        self.assertEqual(
+            self.client.get('/pos/docs/impresora/descargar/').status_code, 302
+        )
