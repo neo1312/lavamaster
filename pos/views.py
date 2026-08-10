@@ -2,6 +2,7 @@ import io
 import json
 import re
 import zipfile
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -9,9 +10,10 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from customers.models import Customer
@@ -19,6 +21,7 @@ from orders.models import (
     Order,
     OrderLine,
     Payment,
+    PrintJob,
     ACTIVE_STATUSES,
     ALLOWED_TRANSITIONS,
 )
@@ -292,8 +295,6 @@ def pos_order_detail(request, pk):
         'next_statuses': next_statuses,
         'timeline': timeline,
         'active_page': 'pos',
-        'thermal_printer_url': settings.THERMAL_PRINTER_URL,
-        'thermal_printer_secret': settings.THERMAL_PRINTER_SECRET,
     })
 
 
@@ -304,11 +305,92 @@ def pos_order_ticket(request, pk):
     return render(request, 'orders/ticket.html', ticket_context(order))
 
 
+PRINT_QUEUE_TTL_SECONDS = int(getattr(settings, 'PRINT_QUEUE_TTL_SECONDS', 600))
+
+
+def _ticket_json(order):
+    def line_json(l):
+        return {
+            'service': l.service_type.name if l.service_type else 'Servicio eliminado',
+            'unit': l.unit,
+            'quantity': float(l.quantity),
+            'weight_kg': float(l.weight_kg),
+            'rate_per_kg': float(l.rate_per_kg),
+            'subtotal': float(l.subtotal),
+        }
+
+    def payment_json(p):
+        return {
+            'amount': float(p.amount),
+            'method': p.get_method_display(),
+            'payment_type': p.get_payment_type_display(),
+        }
+
+    return {
+        'order_id': order.pk,
+        'number': order.number,
+        'ticket_number': order.ticket_number,
+        'customer': order.customer.name if order.customer else 'Público en general',
+        'phone': order.customer.phone or '' if order.customer else '',
+        'received_at': order.received_at.isoformat(),
+        'promised_at': order.promised_at.isoformat() if order.promised_at else None,
+        'lines': [line_json(l) for l in order.lines.all()],
+        'total_weight_kg': float(order.total_weight_kg),
+        'subtotal': float(order.subtotal),
+        'payments': [payment_json(p) for p in order.payments.all()],
+        'balance_due': float(order.balance_due),
+        'notes': order.notes,
+    }
+
+
 @login_required
-def pos_order_ticket_pdf(request, pk):
-    from orders.ticket import ticket_pdf
+@csrf_exempt
+@require_http_methods(['POST'])
+def print_queue(request):
+    """Crea un trabajo de impresión para una orden (lo consume el poller local)."""
+    try:
+        data = json.loads(request.body)
+    except (ValueError, TypeError):
+        return JsonResponse({'error': 'JSON inválido'}, status=400)
+    number = str(data.get('number', '')).strip()
+    if not number:
+        return JsonResponse({'error': 'number requerido'}, status=400)
+    order = get_object_or_404(Order, number=number)
+    job = PrintJob.new_job(order)
+    return JsonResponse({'success': True, 'job_id': job.job_id})
+
+
+def print_pending(request):
+    """Lista de trabajos pendientes que el poller de la impresora consulta."""
+    horizon = timezone.now() - timedelta(seconds=PRINT_QUEUE_TTL_SECONDS)
+    PrintJob.objects.filter(
+        status=PrintJob.Status.PENDING, created_at__lt=horizon
+    ).update(status=PrintJob.Status.EXPIRED)
+    jobs = PrintJob.objects.filter(
+        status=PrintJob.Status.PENDING
+    ).select_related('order').order_by('created_at')
+    return JsonResponse(
+        [{'job_id': j.job_id, 'order_id': j.order_id} for j in jobs],
+        safe=False,
+    )
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+def print_ack(request, job_id):
+    """Marca un trabajo como impreso (lo llama el poller)."""
+    job = get_object_or_404(PrintJob, job_id=job_id)
+    if job.status == PrintJob.Status.PENDING:
+        job.status = PrintJob.Status.PRINTED
+        job.printed_at = timezone.now()
+        job.save(update_fields=['status', 'printed_at'])
+    return JsonResponse({'success': True})
+
+
+def print_ticket_json(request, pk):
+    """Datos de la orden para que el poller arme el ticket térmico."""
     order = get_object_or_404(Order, pk=pk)
-    return ticket_pdf(order)
+    return JsonResponse(_ticket_json(order))
 
 
 TICKET_PRINTER_DIR = Path(settings.BASE_DIR) / 'ticket_printer'

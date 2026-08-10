@@ -77,9 +77,3 @@ class OrderViewSet(
         from orders.ticket import ticket_html
         order = self.get_object()
         return ticket_html(request, order)
-
-    @action(detail=True, methods=['get'])
-    def ticket_pdf(self, request, pk=None):
-        from orders.ticket import ticket_pdf
-        order = self.get_object()
-        return ticket_pdf(order)

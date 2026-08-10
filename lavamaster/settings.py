@@ -139,10 +139,10 @@ LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'home'
 LOGOUT_REDIRECT_URL = 'login'
 
-# Impresora térmica local (máquina Windows en la misma red del navegador)
-# El navegador envía la señal directo a esta URL; el VPS no la alcanza.
-THERMAL_PRINTER_URL = os.getenv('THERMAL_PRINTER_URL', '')
-THERMAL_PRINTER_SECRET = os.getenv('THERMAL_PRINTER_SECRET', '')
+# Cola de impresión térmica
+# El navegador deja el trabajo aquí (POST /pos/print/queue/) y la máquina
+# local con la impresora lo consulta (GET /pos/print/pending/) para imprimir.
+PRINT_QUEUE_TTL_SECONDS = int(os.getenv('PRINT_QUEUE_TTL_SECONDS', '600'))
 
 # Django REST Framework
 

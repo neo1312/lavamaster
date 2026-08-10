@@ -35,9 +35,9 @@ echo.
 echo Listo!
 echo.
 echo Ahora: copia config.ini.example a config.ini y editalo
-echo        (servidor, usuario, impresora, puerto, secreto).
+echo        (server, printer, store_name).
 echo.
-echo Para probar:  listener.py --scan
-echo Para iniciar: listener.py
+echo Para probar:  poller.py --once
+echo Para iniciar: poller.py
 echo.
 pause

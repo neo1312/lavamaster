@@ -113,9 +113,3 @@ class RoleAccessTests(TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]['id'], self.order.pk)
         self.assertEqual(results[0]['ticket_number'], self.order.ticket_number)
-
-    def test_order_ticket_pdf_web_route(self):
-        self.client.force_login(self.cashier)
-        response = self.client.get(f'/pos/orders/{self.order.pk}/ticket/pdf/')
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response['Content-Type'], 'application/pdf')

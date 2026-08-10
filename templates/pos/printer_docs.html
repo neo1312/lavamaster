@@ -21,7 +21,8 @@
 </div>
 
 <div class="docs">
-    <p>Sigue estos pasos en la <strong>computadora Windows donde está conectada la impresora térmica</strong>. Al terminar, el botón <strong>🖨️ Imprimir ticket</strong> imprimirá directo en la térmica (sin abrir el PDF).</p>
+    <p>Sigue estos pasos en la <strong>computadora donde está conectada la impresora térmica</strong> (Windows o Linux). Al terminar, el botón <strong>🖨️ Imprimir ticket</strong> imprime directo en la térmica.</p>
+    <p>El programa consulta el servidor cada 5 segundos; <strong>no necesita red local, firewall ni configuración de IP</strong>.</p>
 
     <div class="card">
         <h2>1️⃣ Instalar Python</h2>
@@ -41,44 +42,35 @@
 
     <div class="card">
         <h2>3️⃣ Instalar dependencias</h2>
-        <p>Doble clic en <code>setup.bat</code> dentro de la carpeta. Espera a que termine: instala todo automáticamente.</p>
+        <p>Doble clic en <code>setup.bat</code> dentro de la carpeta. Espera a que termine.</p>
     </div>
 
     <div class="card">
-        <h2>4️⃣ Configurar</h2>
-        <p>Copia <code>config.ini.example</code> → <code>config.ini</code> y edítalo con el bloc de notas:</p>
+        <h2>4️⃣ Configurar y probar</h2>
+        <p>Copia <code>config.ini.example</code> → <code>config.ini</code> y edítalo con el bloc de notas (solo 3 campos):</p>
         <div class="table-wrap">
             <table class="data">
                 <thead><tr><th>Campo</th><th>Qué poner</th></tr></thead>
                 <tbody>
                     <tr><td><code>server</code></td><td>Ya viene con <code>{{ server_url }}</code> (este sitio). No lo cambies.</td></tr>
-                    <tr><td><code>username</code></td><td>Tu usuario del POS, p. ej. <code>admin</code>.</td></tr>
-                    <tr><td><code>password</code></td><td>Déjalo vacío; lo pide la primera vez (se guarda el refresh token).</td></tr>
-                    <tr><td><code>printer</code></td><td>Nombre exacto de la impresora en Windows. Vacío = usar la predeterminada.</td></tr>
-                    <tr><td><code>port</code></td><td><code>8765</code> (no lo cambies a menos que choque con otro programa).</td></tr>
-                    <tr><td><code>dpi</code></td><td><code>0</code> normalmente; <code>203</code> o <code>300</code> si la impresora corta el ticket.</td></tr>
-                    <tr><td><code>secret</code></td><td>Vacío. Solo se llena si el administrador activó <code>THERMAL_PRINTER_SECRET</code>.</td></tr>
+                    <tr><td><code>printer</code></td><td>Nombre exacto de la impresora térmica en esta máquina. Vacío = usar la predeterminada de Windows. En Linux se ve con <code>lpstat -p</code>.</td></tr>
+                    <tr><td><code>store_name</code></td><td>Nombre del negocio que aparece arriba del ticket (p. ej. <code>LAVAMASTER</code>).</td></tr>
                 </tbody>
             </table>
         </div>
-    </div>
-
-    <div class="card">
-        <h2>5️⃣ Probar</h2>
+        <p>Para ver el nombre de la impresora en Windows: Panel de control → Impresoras, o en PowerShell <code>Get-Printer | Select-Object Name</code>.</p>
         <ol>
-            <li>Busca una orden cualquiera y anota su número (p. ej. <code>000004</code>).</li>
-            <li>Abre una terminal dentro de la carpeta (clic derecho → “Terminal”).</li>
-            <li>Escribe <code>listener.py --once 000004</code> y presiona Enter.</li>
-            <li>Debe imprimir el ticket en la térmica.</li>
+            <li>Ve a una orden cualquiera y pulsa <strong>🖨️ Imprimir ticket</strong>.</li>
+            <li>Abre una terminal dentro de la carpeta (clic derecho → “Terminal”) y ejecuta <code>poller.py --once</code>; debe imprimirse el ticket.</li>
+            <li>Si funcionó, deja el servicio encendido con <code>poller.py</code>.</li>
         </ol>
-        <p>Si funciona, el botón <strong>🖨️ Imprimir ticket</strong> de cada orden imprimirá directo.</p>
     </div>
 
     <div class="card">
-        <h2>6️⃣ Dejar siempre encendido (opcional)</h2>
+        <h2>5️⃣ Dejar siempre encendido (opcional)</h2>
         <ol>
             <li>Presiona <code>Win + R</code>, escribe <code>shell:startup</code> y Enter.</li>
-            <li>Crea un acceso directo a <code>listener.py</code> dentro de esa carpeta: arranca junto con Windows.</li>
+            <li>Crea un acceso directo a <code>poller.py</code> dentro de esa carpeta: arranca junto con Windows.</li>
         </ol>
     </div>
 
@@ -88,10 +80,10 @@
             <table class="data">
                 <thead><tr><th>Problema</th><th>Solución</th></tr></thead>
                 <tbody>
-                    <tr><td>El botón abre el PDF en vez de imprimir</td><td>El navegador no alcanza al listener: revisa que <code>listener.py</code> esté corriendo y que el firewall de Windows permita el puerto <code>8765</code>.</td></tr>
+                    <tr><td>El botón dice “Enviado a la térmica ✅” pero no imprime</td><td>Revisa que <code>poller.py</code> esté corriendo y que el <code>printer</code> del <code>config.ini</code> sea el nombre exacto de la impresora.</td></tr>
                     <tr><td>“No existe config.ini”</td><td>Olvidaste copiar <code>config.ini.example</code> → <code>config.ini</code>.</td></tr>
                     <tr><td>Error al instalar dependencias</td><td>Ejecuta <code>setup.bat</code> de nuevo; si sigue fallando, revisa que Python esté instalado y en el PATH.</td></tr>
-                    <tr><td>La térmica imprime cortado o muy pequeño</td><td>Revisa el tamaño de papel del driver (80mm / 58mm) y ajusta <code>dpi</code> en el <code>config.ini</code>.</td></tr>
+                    <tr><td>En Windows imprime solo texto o error al abrir la impresora</td><td>El driver debe aceptar datos ESC/POS crudos (las térmicas nativas sí). Verifica el nombre exacto con <code>Get-Printer</code>.</td></tr>
                 </tbody>
             </table>
         </div>

@@ -1,27 +1,23 @@
-# Impresor térmico LAVAMASTER (Windows)
+# Impresor térmico LAVAMASTER
 
-Pequeño servicio local que recibe la señal del botón **🖨️ Imprimir ticket** del
-POS, busca la orden por su número de ticket y la imprime en la impresora térmica.
-Imprime **el mismo PDF** (mismo template térmico) que muestra el navegador, así
-la salida es idéntica.
+Pequeño servicio local que imprime los tickets del POS en la impresora térmica.
+No usa PDF: el servidor guarda el trabajo en una cola y este programa lo
+consulta, arma el ticket en texto plano y lo imprime directo (ESC/POS).
 
 ## Cómo funciona
 
 ```
-Botón "Imprimir ticket" en el POS (navegador)
-      │  fetch directo (misma red local)
-      ▼
-listener.py (esta máquina Windows, puerto 8765)
-      │  busca orden por número (API JWT)
-      │  descarga /api/orders/<id>/ticket_pdf/
-      ▼
-Impresora térmica (Windows driver, GDI)
+POS (navegador) ── POST /pos/print/queue/ ──► servidor (cola de impresión)
+servidor ◄── GET /pos/print/pending/ ── poller.py (esta máquina, cada 5 s)
+poller.py ── GET /pos/print/ticket/<id>/json/ ──► datos de la orden
+poller.py ──► imprime el ticket en la térmica ──► POST /pos/print/ack/<id>/
 ```
 
-El navegador manda la señal directo al listener porque la impresora está en la
-misma red local; el servidor (VPS) no la puede alcanzar.
+El navegador solo habla con el servidor (misma red o internet); no necesita
+alcanzar a la impresora. La máquina con la impresora solo necesita salida a
+internet para consultar la cola.
 
-## Instalación (una sola vez)
+## Instalación (Windows, una sola vez)
 
 1. Instala **Python 3.9+** de https://www.python.org/downloads/ y marca
    *"Add python.exe to PATH"*.
@@ -29,56 +25,40 @@ misma red local; el servidor (VPS) no la puede alcanzar.
 3. Copia **`config.ini.example`** → **`config.ini`** y edítalo:
 
    ```ini
-   server   = http://5.75.162.179:8086   ; producción
-   username = admin                      ; tu usuario del POS
-   password =                            ; vacío = lo pide la 1ª vez
-   printer  =                            ; nombre de la térmica en Windows
-   port     = 8765
-   dpi      = 0                          ; 203 o 300
-   secret   =                            ; mismo que THERMAL_PRINTER_SECRET
+   [lavamaster]
+   server      = https://5.75.162.179   ; servidor LAVAMASTER
+   printer     = ferre                  ; nombre de la térmica en esta máquina
+   store_name  = LAVAMASTER             ; nombre que sale en el ticket
    ```
 
    Para ver el **nombre exacto** de la impresora: Panel de control → Impresoras,
    o en PowerShell: `Get-Printer | Select-Object Name`.
 
-4. Prueba manual: `listener.py --once 000004` o `listener.py --scan`
-   (escaneas/escribes el número + Enter e imprime).
-
-5. Inicia el servicio: `listener.py` (se queda escuchando). Para que arranque
-   con Windows: crea un acceso directo a `listener.py` y ponlo en
+   > Nota: la impresora debe aceptar datos ESC/POS crudos (las térmicas nativas
+   > lo hacen con su driver). Si solo imprime el driver normal (no térmico),
+   > el ticket saldrá en texto plano.
+4. Prueba: `poller.py --once` (imprime lo pendiente y termina).
+5. Inicia el servicio: `poller.py` (se queda consultando cada 5 segundos). Para
+   que arranque con Windows: crea un acceso directo a `poller.py` y ponlo en
    `shell:startup`, o usa el Programador de tareas.
 
-## Configurar el servidor (una sola vez)
+## Linux (CUPS)
 
-En el servidor (stage y/o prod), añade a `.env` la IP de esta máquina:
+Instala `requests` y usa CUPS con la impresora configurada (p. ej. `ferre`):
 
-```env
-THERMAL_PRINTER_URL=http://192.168.1.50:8765
-THERMAL_PRINTER_SECRET=misecreto
+```bash
+python3 -m venv venv
+venv/bin/pip install requests
+cp config.ini.example config.ini   # edítalo (printer = nombre en CUPS)
+venv/bin/python poller.py --once
+venv/bin/python poller.py
 ```
-
-- `THERMAL_PRINTER_URL` vacío = el botón solo abre el PDF (sin térmica).
-- `THERMAL_PRINTER_SECRET` debe coincidir con `secret` del `config.ini`.
-  Si pones uno, pon el mismo en ambos lados; si está vacío en ambos, no se
-  verifica (solo en red de confianza).
-
-## Uso del listener
-
-| Comando | Qué hace |
-|---|---|
-| `listener.py` | Servidor HTTP local (puerto `port`). El POS lo dispara. |
-| `listener.py --once 000004` | Imprime un ticket y termina. |
-| `listener.py --scan` | Bucle manual (escáner o teclado). |
-
-Endpoints:
-- `GET /print?number=000004&secret=…` → imprime y responde JSON.
-- `GET /health` → comprueba que el servicio responde.
 
 ## Solución de problemas
 
-- **El botón abre el PDF en vez de imprimir**: el navegador no alcanza al
-  listener. Comprueba: listener corriendo, `http://IP-DE-ESTA-MÁQUINA:8765/health`
-  desde el navegador del POS, y que `THERMAL_PRINTER_URL` use la IP correcta.
-- **`pywin32` / PyMuPDF no instalados**: ejecuta `setup.bat` de nuevo.
-- **La térmica imprime muy pequeño / se corta**: revisa que el tamaño de papel
-  del driver sea 80mm (o 58mm) y ajusta `dpi`.
+- **Nada se imprime**: revisa `config.ini` (server/printer) y que el servidor
+  esté accesible. Si el botón del POS muestra "Enviado a la térmica ✅" pero la
+  impresora no saca nada, revisa el nombre de la impresora.
+- **Error "no module named requests"**: ejecuta `setup.bat` de nuevo.
+- **En Windows sale un error al abrir la impresora**: verifica el nombre exacto
+  en `Get-Printer | Select-Object Name` y que el driver acepte datos crudos.

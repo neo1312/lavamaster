@@ -1,3 +1,4 @@
+import uuid
 from decimal import Decimal
 
 from django.conf import settings
@@ -258,3 +259,34 @@ class Payment(models.Model):
                 self.payment_type = Payment.Type.ADVANCE
         super().save(*args, **kwargs)
         self.order.refresh_totals()
+
+
+class PrintJob(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pendiente'
+        PRINTED = 'printed', 'Impreso'
+        EXPIRED = 'expired', 'Expirado'
+
+    order = models.ForeignKey(
+        Order, on_delete=models.CASCADE, related_name='print_jobs',
+        verbose_name='Orden',
+    )
+    job_id = models.CharField('ID de trabajo', max_length=64, unique=True)
+    status = models.CharField(
+        'Estado', max_length=10, choices=Status.choices, default=Status.PENDING,
+    )
+    created_at = models.DateTimeField('Creado', auto_now_add=True)
+    printed_at = models.DateTimeField('Impreso', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Trabajo de impresión'
+        verbose_name_plural = 'Trabajos de impresión'
+        ordering = ('created_at',)
+
+    def __str__(self):
+        return f'{self.job_id} → Orden #{self.order.number}'
+
+    @classmethod
+    def new_job(cls, order):
+        job_id = 'print_{}_{}'.format(uuid.uuid4().hex[:8], order.number)
+        return cls.objects.create(order=order, job_id=job_id)

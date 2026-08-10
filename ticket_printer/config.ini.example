@@ -1,23 +1,11 @@
 [lavamaster]
-; Servidor Lavamaster (produccion por defecto)
-server = http://5.75.162.179:8086
+; Servidor LAVAMASTER (produccion por defecto)
+server = https://5.75.162.179
 
-; Usuario con acceso al POS (cashier o admin)
-username = admin
-; Dejar vacio para que lo pida la primera vez (se guarda el refresh token)
-password =
-
-; Nombre exacto de la impresora termica en Windows.
+; Nombre exacto de la impresora termica en esta maquina.
 ; Vacio = impresora predeterminada de Windows.
-printer =
+; En Linux, ver con: lpstat -p
+printer = ferre
 
-; Puerto local donde escucha el listener
-port = 8765
-
-; DPI de la impresora termica (203 comun, 300 para alta densidad).
-; 0 = usar el que reporta el driver.
-dpi = 0
-
-; Mismo secreto que THERMAL_PRINTER_SECRET en el servidor.
-; Vacio = sin verificacion (solo para pruebas en red de confianza).
-secret =
+; Nombre del negocio que aparece arriba del ticket
+store_name = LAVAMASTER
