@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation
+from datetime import date
 
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -8,7 +9,8 @@ from django.views.decorators.http import require_http_methods
 
 from accounts.models import User
 from customers.models import Customer
-from pricing.models import ServiceCategory, ServiceType
+from erp.models import SystemSetting
+from pricing.models import Promo, ServiceCategory, ServiceType
 
 
 def _parse_decimal(raw, min_value=None):
@@ -60,11 +62,36 @@ MODULES = [
         'cls': 'm-customers',
     },
     {
-        'title': 'Reportes',
-        'emoji': '📊',
-        'sub': 'Próximamente',
-        'url': None,
-        'cls': 'm-reports',
+        'title': 'Promociones',
+        'emoji': '🏷️',
+        'sub': 'Descuentos y promos',
+        'url': 'erp_promos',
+        'cls': 'm-promos',
+    },
+]
+
+RESOURCE_MODULES = [
+    {
+        'title': 'Impresora',
+        'emoji': '🖨️',
+        'sub': 'Instalar impresor térmico',
+        'url': 'pos_printer_docs',
+        'cls': 'm-printer',
+    },
+    {
+        'title': 'Django Admin',
+        'emoji': '⚙️',
+        'sub': 'Administración del sistema',
+        'url': 'admin:index',
+        'cls': 'm-admin',
+    },
+    {
+        'title': 'API',
+        'emoji': '🔌',
+        'sub': 'Endpoints del sistema',
+        'href': '/api/service-types/',
+        'target': '_blank',
+        'cls': 'm-api',
     },
 ]
 
@@ -82,6 +109,7 @@ def dashboard(request):
         return redirect('pos_home')
     return render(request, 'erp/dashboard.html', {
         'modules': MODULES,
+        'resource_modules': RESOURCE_MODULES,
         'receptionists_count': User.objects.filter(role=User.Role.CASHIER).count(),
         'customers_count': Customer.objects.count(),
         'service_types_count': ServiceType.objects.count(),
@@ -310,5 +338,137 @@ def customers(request):
     return render(request, 'erp/customers.html', {
         'customers': customers_qs,
         'query': query,
+        'active_page': 'erp',
+    })
+
+
+DELIVERY_SETTINGS_KEYS = ('delivery_urgent_days', 'delivery_soon_days')
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def settings_page(request):
+    if not (request.user.is_superuser or request.user.role == User.Role.ADMIN):
+        return redirect('pos_home')
+
+    if request.method == 'POST':
+        values = {}
+        for key in DELIVERY_SETTINGS_KEYS:
+            raw = request.POST.get(key, '').strip()
+            if not raw.isdigit() or int(raw) < 1:
+                messages.error(request, 'Los intervalos deben ser números enteros mayores a cero.')
+                return redirect('erp_settings')
+            values[key] = str(int(raw))
+        for key, value in values.items():
+            row = SystemSetting.objects.filter(key=key).first()
+            SystemSetting.objects.update_or_create(
+                key=key,
+                defaults={
+                    'value': value,
+                    'label': row.label if row else key,
+                    'hint': row.hint if row else '',
+                },
+            )
+        messages.success(request, 'Intervalos de entrega guardados ⚙️')
+        return redirect('erp_settings')
+
+    settings = {
+        s.key: s for s in SystemSetting.objects.filter(key__in=DELIVERY_SETTINGS_KEYS)
+    }
+    return render(request, 'erp/settings.html', {
+        'urgent_days': settings.get('delivery_urgent_days').value if settings.get('delivery_urgent_days') else '1',
+        'soon_days': settings.get('delivery_soon_days').value if settings.get('delivery_soon_days') else '3',
+        'active_page': 'erp',
+    })
+
+
+PROMO_TYPES = ('percent', 'money', 'weight')
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def promos(request):
+    if not (request.user.is_superuser or request.user.role == User.Role.ADMIN):
+        return redirect('pos_home')
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action in ('create', 'update'):
+            name = request.POST.get('name', '').strip()
+            promo_type = request.POST.get('promo_type', 'percent')
+            value = _parse_decimal(request.POST.get('value'))
+            code = (request.POST.get('code', '').strip()) or None
+            apply_to_all = 'apply_to_all' in request.POST
+            active = 'active' in request.POST
+            valid_from = request.POST.get('valid_from', '').strip() or None
+            valid_until = request.POST.get('valid_until', '').strip() or None
+
+            errors = []
+            if not name:
+                errors.append('El nombre es obligatorio.')
+            if promo_type not in PROMO_TYPES:
+                errors.append('Tipo de promoción inválido.')
+            if value is None or value <= 0:
+                errors.append('El valor debe ser mayor a cero.')
+            elif promo_type == 'percent' and value > 100:
+                errors.append('El porcentaje no puede pasar de 100.')
+
+            try:
+                vf = date.fromisoformat(valid_from) if valid_from else None
+            except ValueError:
+                errors.append('Fecha de inicio inválida.')
+                vf = None
+            try:
+                vu = date.fromisoformat(valid_until) if valid_until else None
+            except ValueError:
+                errors.append('Fecha de fin inválida.')
+                vu = None
+            if vf and vu and vf > vu:
+                errors.append('La fecha de inicio no puede ser posterior a la de fin.')
+
+            service_ids = request.POST.getlist('services')
+            if not apply_to_all and not service_ids:
+                errors.append('Selecciona al menos un servicio o marca «aplicar a todos».')
+
+            if errors:
+                for err in errors:
+                    messages.error(request, err)
+                return redirect('erp_promos')
+
+            value = value.quantize(Decimal('0.01'))
+            if action == 'create':
+                promo = Promo.objects.create(
+                    name=name, code=code, promo_type=promo_type, value=value,
+                    apply_to_all=apply_to_all, valid_from=vf, valid_until=vu,
+                    active=active,
+                )
+            else:
+                promo = get_object_or_404(Promo, pk=request.POST.get('id'))
+                promo.name = name
+                promo.code = code
+                promo.promo_type = promo_type
+                promo.value = value
+                promo.apply_to_all = apply_to_all
+                promo.valid_from = vf
+                promo.valid_until = vu
+                promo.active = active
+                promo.save()
+            if apply_to_all:
+                promo.services.clear()
+            else:
+                promo.services.set(service_ids)
+            messages.success(request, f'Promoción «{name}» guardada 🏷️')
+        elif action == 'delete':
+            promo = get_object_or_404(Promo, pk=request.POST.get('id'))
+            promo.delete()
+            messages.success(request, 'Promoción eliminada.')
+        return redirect('erp_promos')
+
+    return render(request, 'erp/promos.html', {
+        'promos': Promo.objects.prefetch_related('services')
+        .order_by('-active', 'name'),
+        'services': ServiceType.objects.filter(active=True)
+        .order_by('sort_order', 'name'),
+        'promo_types': Promo.Type.choices,
         'active_page': 'erp',
     })

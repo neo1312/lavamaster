@@ -38,7 +38,7 @@
                                 <td><strong>{{ r.username }}</strong></td>
                                 <td>{{ r.first_name|default:'—' }}</td>
                                 <td>
-                                    <span class="badge {% if r.is_active %}st-delivered{% else %}st-completed{% endif %}">
+                                    <span class="badge {% if r.is_active %}st-delivered{% else %}st-any{% endif %}">
                                         {{ r.is_active|yesno:'Activo,Inactivo' }}
                                     </span>
                                 </td>

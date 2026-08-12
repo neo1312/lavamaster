@@ -17,20 +17,24 @@ Modos:
 
 Config (config.ini):
   [lavamaster]
-  server      = https://5.75.162.179   ; servidor LAVAMASTER
-  printer     = ferre                  ; nombre de la impresora térmica
-  store_name  = LAVAMASTER             ; nombre que sale en el ticket
+  server        = https://5.75.162.179   ; servidor LAVAMASTER
+  printer       = ferre                  ; nombre de la impresora térmica
+  store_name    = LAVAMASTER             ; nombre que sale en el ticket
+  phone         = 5658477700             ; telefono debajo del nombre
+  service_line  = Contamos con servicio a domicilio
+  promo_message = Promocion Junta 10 tickets y llevate 2 kg gratis o $30 pesos de descuento
 """
 
 import argparse
 import configparser
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import unicodedata
-import re
 from datetime import datetime
 
 import requests
@@ -54,6 +58,14 @@ def load_config():
         "server": section.get("server", "").rstrip("/"),
         "printer": section.get("printer", ""),
         "store_name": section.get("store_name", APP_NAME),
+        "phone": section.get("phone", "5658477700"),
+        "service_line": section.get(
+            "service_line", "Contamos con servicio a domicilio"
+        ),
+        "promo_message": section.get(
+            "promo_message",
+            "Promocion Junta 10 tickets y llevate 2 kg gratis o $30 pesos de descuento",
+        ),
     }
 
 
@@ -84,20 +96,21 @@ def _date_str(iso):
         return clean_text(iso)
 
 
-def format_ticket(data, store_name):
+def format_ticket(data, store_name, phone="", service_line="", promo_message=""):
     w = 32
     lines = []
     store = clean_text(store_name)
     lines.append("")
     lines.append(store.center(w))
-    lines.append("")
+    if phone:
+        lines.append("Tel: {}".format(clean_text(phone)).center(w))
     lines.append("-" * w)
     lines.append("TICKET {}".format(data.get("ticket_number", "")))
-    lines.append("Fecha: {}".format(_date_str(data.get("received_at", ""))))
+    lines.append("Recibido: {}".format(_date_str(data.get("received_at", ""))))
     lines.append("Cliente: {}".format(clean_text(data.get("customer", ""))))
-    phone = data.get("phone")
-    if phone:
-        lines.append("Telefono: {}".format(clean_text(phone)))
+    cust_phone = data.get("phone")
+    if cust_phone:
+        lines.append("Telefono: {}".format(clean_text(cust_phone)))
     promised = data.get("promised_at")
     if promised:
         lines.append("Entrega: {}".format(_date_str(promised)[:10]))
@@ -120,6 +133,11 @@ def format_ticket(data, store_name):
 
     lines.append("Peso total: {} kg".format(data.get("total_weight_kg", 0)))
     lines.append("SUBTOTAL: {:>24}".format(_money(data.get("subtotal"))))
+    discount = data.get("discount_amount") or 0
+    promo_name = clean_text(data.get("promo_name", "")) or "PROMO"
+    if discount > 0:
+        lines.append("{}: {:>24}".format(promo_name[:12], "-" + _money(discount)))
+        lines.append("TOTAL: {:>24}".format(_money(data.get("total"))))
     for p in data.get("payments", []):
         label = "{} ({})".format(p.get("method", ""), p.get("payment_type", ""))
         lines.append(
@@ -129,6 +147,12 @@ def format_ticket(data, store_name):
         lines.append("{:<24}{:>8}".format("Pagos", _money(0)))
     lines.append("TOTAL A PAGAR: {:>15}".format(_money(data.get("balance_due"))))
     lines.append("-" * w)
+    if service_line:
+        lines.extend(textwrap.wrap(service_line, w))
+        lines.append("-" * w)
+    if promo_message:
+        lines.extend(textwrap.wrap(promo_message, w))
+        lines.append("-" * w)
     lines.append("")
     lines.append("Guarda este ticket para recoger tu pedido".center(w))
     lines.append("")
@@ -212,7 +236,9 @@ def process_once(cfg):
     for job in jobs:
         try:
             data = fetch_ticket(server, job["order_id"])
-            text = format_ticket(data, store)
+            text = format_ticket(
+                data, store, cfg["phone"], cfg["service_line"], cfg["promo_message"]
+            )
             print("Imprimiendo {} (orden #{})...".format(job["job_id"], job["order_id"]))
             print_ticket_text(text, printer)
             ack(server, job["job_id"])

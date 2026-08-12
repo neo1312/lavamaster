@@ -44,8 +44,23 @@
     {% endfor %}
 </div>
 
-<div style="margin-top:1.5rem">
-    <a class="btn btn-muted" href="{% url 'admin:index' %}">⚙️ Django Admin</a>
-    <a class="btn btn-muted" href="/api/service-types/" target="_blank">🔌 API</a>
-</div>
+{% if user.is_superuser or user.role == 'admin' %}
+<details class="dev-panel">
+    <summary>🛠️ Recursos dev</summary>
+    <div class="dev-body">
+        <div class="grid-3">
+            {% for m in resource_modules %}
+                <a class="module {{ m.cls }}" href="{% if m.href %}{{ m.href }}{% else %}{% url m.url %}{% endif %}"{% if m.target %} target="{{ m.target }}"{% endif %}>
+                    <div class="m-emoji">{{ m.emoji }}</div>
+                    <div>
+                        <div class="m-title">{{ m.title }}</div>
+                        <div class="m-sub">{{ m.sub }}</div>
+                    </div>
+                    <div class="m-arrow">Ir →</div>
+                </a>
+            {% endfor %}
+        </div>
+    </div>
+</details>
+{% endif %}
 {% endblock %}

@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from customers.models import Customer
 from orders.models import Order, OrderLine, Payment
+from pricing.models import Promo
 
 
 class OrderLineSerializer(serializers.ModelSerializer):
@@ -56,6 +57,14 @@ class OrderSerializer(serializers.ModelSerializer):
     payments = PaymentSerializer(many=True, read_only=True)
     paid = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     balance_due = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    total = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    discount_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=2, read_only=True
+    )
+    promo_name = serializers.CharField(source='promo.name', read_only=True, default='')
+    promo = serializers.PrimaryKeyRelatedField(
+        queryset=Promo.objects.all(), allow_null=True, required=False,
+    )
     payment = PaymentSerializer(required=False, write_only=True)
 
     class Meta:
@@ -63,15 +72,16 @@ class OrderSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'number', 'ticket_number', 'status', 'status_display',
             'customer', 'customer_name', 'customer_phone',
-            'total_weight_kg', 'subtotal', 'paid', 'balance_due',
+            'total_weight_kg', 'subtotal', 'discount_amount', 'total',
+            'paid', 'balance_due', 'promo', 'promo_name',
             'promised_at', 'notes', 'received_by', 'received_at',
-            'delivered_at', 'completed_at', 'created_at', 'updated_at',
+            'in_wash_at', 'ready_at', 'delivered_at', 'created_at', 'updated_at',
             'lines', 'payments', 'payment',
         )
         read_only_fields = (
             'number', 'ticket_number', 'status', 'total_weight_kg', 'subtotal',
-            'paid', 'balance_due', 'received_by', 'received_at',
-            'delivered_at', 'completed_at',
+            'discount_amount', 'total', 'paid', 'balance_due',
+            'received_by', 'received_at', 'in_wash_at', 'ready_at', 'delivered_at',
         )
 
     def validate_lines(self, lines):

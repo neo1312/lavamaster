@@ -21,8 +21,8 @@ class Customer(models.Model):
 
     @property
     def has_balance(self):
-        return any(o.balance_due > 0 for o in self.orders.filter(status__in=('received', 'ready_to_wash', 'on_wash', 'ready_to_delivery')))
+        return any(o.balance_due > 0 for o in self.orders.filter(status__in=('received', 'on_wash', 'ready_to_delivery')))
 
     @property
     def active_orders(self):
-        return self.orders.exclude(status__in=('delivered', 'completed'))
+        return self.orders.exclude(status__in=('delivered',))

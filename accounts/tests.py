@@ -60,12 +60,12 @@ class RoleAccessTests(TestCase):
         api.force_authenticate(self.cashier)
         response = api.post(
             f'/api/orders/{self.order.pk}/status/',
-            {'status': Order.Status.READY_TO_WASH},
+            {'status': Order.Status.ON_WASH},
             format='json',
         )
         self.assertEqual(response.status_code, 200)
         self.order.refresh_from_db()
-        self.assertEqual(self.order.status, Order.Status.READY_TO_WASH)
+        self.assertEqual(self.order.status, Order.Status.ON_WASH)
 
     def test_cashier_can_add_payment_via_api(self):
         api = APIClient()

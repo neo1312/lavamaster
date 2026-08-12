@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}Configuración — Lavamaster{% endblock %}
+{% block content %}
+<div class="page-head">
+    <h1>⚙️ Configuración de entrega</h1>
+    <a href="{% url 'dashboard' %}" class="btn btn-ghost">← Dashboard</a>
+</div>
+
+<div class="grid-2">
+    <div>
+        <div class="card">
+            <h2>⏱️ Intervalos de urgencia</h2>
+            <p class="muted">La lista de órdenes colorea cada pedido según los días que faltan para la entrega.</p>
+            <form method="post">
+                {% csrf_token %}
+                <label>🔴 Urgente (rojo) — días o menos para entregar</label>
+                <input type="number" name="delivery_urgent_days" value="{{ urgent_days }}" min="1" required>
+                <div class="muted" style="margin-top:.2rem">Los pedidos atrasados siempre se muestran en rojo.</div>
+
+                <label style="margin-top:1rem">🟡 Intermedio (amarillo) — días o menos para entregar</label>
+                <input type="number" name="delivery_soon_days" value="{{ soon_days }}" min="1" required>
+                <div class="muted" style="margin-top:.2rem">Por encima de este valor el pedido se muestra en verde.</div>
+
+                <div style="margin-top:1.2rem">
+                    <button type="submit" class="btn btn-success">Guardar ⚙️</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div>
+        <div class="card">
+            <h2>🎨 Leyenda</h2>
+            <ul class="timeline" style="gap:.5rem">
+                <li class="done"><span class="dot">🔴</span><div><div class="t-label">Urgente</div><div class="t-date">Entrega en {{ urgent_days }} día{% if urgent_days != '1' %}s{% endif %} o menos (o atrasado)</div></div></li>
+                <li class="done"><span class="dot">🟡</span><div><div class="t-label">Intermedio</div><div class="t-date">Entrega entre {{ urgent_days }} y {{ soon_days }} días</div></div></li>
+                <li class="done"><span class="dot">🟢</span><div><div class="t-label">Con tiempo</div><div class="t-date">Más de {{ soon_days }} días para entregar</div></div></li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}

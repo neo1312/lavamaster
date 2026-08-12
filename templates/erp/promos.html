@@ -1,0 +1,159 @@
+{% extends 'base.html' %}
+{% block title %}Promociones — Lavamaster{% endblock %}
+{% block content %}
+<div class="page-head">
+    <h1>🏷️ Promociones y descuentos</h1>
+    <a href="{% url 'dashboard' %}" class="btn btn-ghost">← Dashboard</a>
+</div>
+
+<div class="grid-2">
+    <div>
+        <div class="card">
+            <h2 id="form-title">➕ Crear promoción</h2>
+            <form method="post" id="promo-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create">
+                <input type="hidden" name="id" id="promo-id" value="">
+                <label>Nombre</label>
+                <input type="text" name="name" id="f-name" placeholder="Ej. 10% jueves" required>
+                <label>Código (opcional)</label>
+                <input type="text" name="code" id="f-code" placeholder="JUEVES10">
+                <div class="row" style="gap:.6rem">
+                    <div style="flex:1">
+                        <label>Tipo</label>
+                        <select name="promo_type" id="f-type">
+                            {% for value, label in promo_types %}
+                                <option value="{{ value }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div style="flex:1">
+                        <label>Valor</label>
+                        <input type="text" name="value" id="f-value" inputmode="decimal" required>
+                    </div>
+                </div>
+                <div class="row" style="gap:.6rem;margin-top:.4rem">
+                    <div style="flex:1">
+                        <label>Válido desde</label>
+                        <input type="date" name="valid_from" id="f-from">
+                    </div>
+                    <div style="flex:1">
+                        <label>Válido hasta</label>
+                        <input type="date" name="valid_until" id="f-until">
+                    </div>
+                </div>
+                <div style="margin-top:.8rem">
+                    <label style="display:inline;text-transform:none;letter-spacing:0">
+                        <input type="checkbox" name="apply_to_all" id="f-all" style="width:auto;margin-right:.35rem" checked> Aplicar a todos los servicios
+                    </label>
+                </div>
+                <label style="margin-top:.6rem">Servicios</label>
+                <select name="services" id="f-services" multiple size="6" disabled style="width:100%">
+                    {% for st in services %}
+                        <option value="{{ st.pk }}">{{ st.name }}</option>
+                    {% endfor %}
+                </select>
+                <div style="margin-top:.6rem">
+                    <label style="display:inline;text-transform:none;letter-spacing:0">
+                        <input type="checkbox" name="active" id="f-active" style="width:auto;margin-right:.35rem" checked> Activa
+                    </label>
+                </div>
+                <div style="margin-top:1rem;display:flex;gap:.5rem">
+                    <button type="submit" class="btn btn-success" id="form-submit">Guardar 🏷️</button>
+                    <button type="button" class="btn btn-muted hidden" id="form-cancel">Cancelar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div>
+        <div class="card">
+            <h2>📋 Promociones</h2>
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th>Nombre</th><th>Descuento</th><th>Aplica a</th><th>Vigencia</th><th>Estado</th><th>Acciones</th></tr></thead>
+                    <tbody>
+                        {% for p in promos %}
+                            <tr>
+                                <td><strong>{{ p.name }}</strong>{% if p.code %} <span class="muted">({{ p.code }})</span>{% endif %}</td>
+                                <td>{{ p.value_label }}</td>
+                                <td>
+                                    {% if p.apply_to_all %}Todos{% else %}{% for st in p.services.all %}{{ st.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}{% endif %}
+                                </td>
+                                <td>
+                                    {% if p.valid_from or p.valid_until %}
+                                        {{ p.valid_from|date:"d/m/y"|default:"∞" }} → {{ p.valid_until|date:"d/m/y"|default:"∞" }}
+                                    {% else %}Sin límite{% endif %}
+                                </td>
+                                <td><span class="badge {% if p.active %}st-delivered{% else %}st-any{% endif %}">{{ p.active|yesno:'Activa,Inactiva' }}</span></td>
+                                <td>
+                                    <div style="display:flex;gap:.3rem">
+                                        <button type="button" class="btn btn-sm btn-primary btn-edit"
+                                                data-id="{{ p.pk }}" data-name="{{ p.name }}" data-code="{{ p.code }}"
+                                                data-type="{{ p.promo_type }}" data-value="{{ p.value }}"
+                                                data-from="{{ p.valid_from|date:'Y-m-d' }}" data-until="{{ p.valid_until|date:'Y-m-d' }}"
+                                                data-all="{{ p.apply_to_all|yesno:'1,0' }}" data-active="{{ p.active|yesno:'1,0' }}"
+                                                data-services="{% for st in p.services.all %}{{ st.pk }},{% endfor %}">✏️</button>
+                                        <form method="post" style="margin:0" data-confirm="¿Eliminar la promoción {{ p.name }}?">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="delete">
+                                            <input type="hidden" name="id" value="{{ p.pk }}">
+                                            <button class="btn btn-sm btn-danger">🗑️</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6" class="muted">Sin promociones todavía.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const allCb = document.getElementById('f-all');
+    const servicesSel = document.getElementById('f-services');
+    function syncTargeting() {
+        servicesSel.disabled = allCb.checked;
+    }
+    allCb.addEventListener('change', syncTargeting);
+
+    document.querySelectorAll('.btn-edit').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.getElementById('promo-form').reset();
+            document.querySelector('#promo-form input[name="action"]').value = 'update';
+            document.getElementById('promo-id').value = btn.dataset.id;
+            document.getElementById('f-name').value = btn.dataset.name;
+            document.getElementById('f-code').value = btn.dataset.code;
+            document.getElementById('f-type').value = btn.dataset.type;
+            document.getElementById('f-value').value = btn.dataset.value;
+            document.getElementById('f-from').value = btn.dataset.from || '';
+            document.getElementById('f-until').value = btn.dataset.until || '';
+            document.getElementById('f-active').checked = btn.dataset.active === '1';
+            allCb.checked = btn.dataset.all === '1';
+            const selected = new Set((btn.dataset.services || '').split(',').filter(Boolean));
+            Array.from(servicesSel.options).forEach(o => o.selected = selected.has(o.value));
+            syncTargeting();
+            document.getElementById('form-title').textContent = '✏️ Editar: ' + btn.dataset.name;
+            document.getElementById('form-submit').textContent = 'Guardar cambios';
+            document.getElementById('form-cancel').classList.remove('hidden');
+            document.getElementById('promo-form').scrollIntoView({behavior: 'smooth'});
+        });
+    });
+    document.getElementById('form-cancel').addEventListener('click', () => {
+        document.getElementById('promo-form').reset();
+        document.querySelector('#promo-form input[name="action"]').value = 'create';
+        document.getElementById('promo-id').value = '';
+        document.getElementById('form-title').textContent = '➕ Crear promoción';
+        document.getElementById('form-submit').textContent = 'Guardar 🏷️';
+        document.getElementById('form-cancel').classList.add('hidden');
+        allCb.checked = true;
+        syncTargeting();
+    });
+</script>
+{% endblock %}

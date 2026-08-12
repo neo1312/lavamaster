@@ -102,3 +102,61 @@ class ServiceType(models.Model):
 
     def effective_rate(self, weight):
         return Decimal(self.resolve_for(weight).rate_per_kg)
+
+
+class Promo(models.Model):
+    class Type(models.TextChoices):
+        PERCENT = 'percent', 'Porcentaje (%)'
+        MONEY = 'money', 'Cantidad en pesos'
+        WEIGHT = 'weight', 'Peso (kg gratis)'
+
+    name = models.CharField('Nombre', max_length=100)
+    code = models.CharField(
+        'Código', max_length=50, unique=True, blank=True, null=True, default=None,
+    )
+    promo_type = models.CharField(
+        'Tipo', max_length=10, choices=Type.choices, default=Type.PERCENT,
+    )
+    value = models.DecimalField('Valor', max_digits=10, decimal_places=2)
+    apply_to_all = models.BooleanField('Aplicar a todos los servicios', default=True)
+    services = models.ManyToManyField(
+        ServiceType, blank=True, related_name='promos', verbose_name='Servicios',
+    )
+    valid_from = models.DateField('Válido desde', null=True, blank=True)
+    valid_until = models.DateField('Válido hasta', null=True, blank=True)
+    active = models.BooleanField('Activo', default=True)
+    created_at = models.DateTimeField('Creado', auto_now_add=True)
+    updated_at = models.DateTimeField('Actualizado', auto_now=True)
+
+    class Meta:
+        verbose_name = 'Promoción'
+        verbose_name_plural = 'Promociones'
+        ordering = ('name',)
+
+    def __str__(self):
+        unit = {
+            self.Type.PERCENT: '%',
+            self.Type.MONEY: '$',
+            self.Type.WEIGHT: 'kg',
+        }.get(self.promo_type, '')
+        return f'{self.name} ({self.value}{unit})'
+
+    def value_label(self):
+        return {
+            self.Type.PERCENT: f'{self.value}%',
+            self.Type.MONEY: f'${self.value}',
+            self.Type.WEIGHT: f'{self.value} kg gratis',
+        }.get(self.promo_type, str(self.value))
+
+    @classmethod
+    def valid_queryset(cls, today=None):
+        from django.utils import timezone
+        today = today or timezone.localdate()
+        qs = cls.objects.filter(active=True)
+        qs = qs.filter(
+            models.Q(valid_from__isnull=True) | models.Q(valid_from__lte=today)
+        )
+        qs = qs.filter(
+            models.Q(valid_until__isnull=True) | models.Q(valid_until__gte=today)
+        )
+        return qs

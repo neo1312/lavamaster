@@ -26,10 +26,17 @@ internet para consultar la cola.
 
    ```ini
    [lavamaster]
-   server      = https://5.75.162.179   ; servidor LAVAMASTER
-   printer     = ferre                  ; nombre de la térmica en esta máquina
-   store_name  = LAVAMASTER             ; nombre que sale en el ticket
+   server        = https://5.75.162.179   ; servidor LAVAMASTER
+   printer       = ferre                  ; nombre de la térmica en esta máquina
+   store_name    = LAVAMASTER             ; nombre que sale en el ticket
+   phone         = 5658477700             ; telefono debajo del nombre
+   service_line  = Contamos con servicio a domicilio
+   promo_message = Promocion Junta 10 tickets y llevate 2 kg gratis o $30 pesos de descuento
    ```
+
+   `phone`, `service_line` y `promo_message` son opcionales (si se dejan vacíos,
+   no se imprimen). `service_line` y `promo_message` salen en el footer del
+   ticket, cada uno en su propia sección.
 
    Para ver el **nombre exacto** de la impresora: Panel de control → Impresoras,
    o en PowerShell: `Get-Printer | Select-Object Name`.

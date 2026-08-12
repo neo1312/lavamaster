@@ -3,7 +3,10 @@
 {% block content %}
 <div class="page-head">
     <h1>🛒 POS — Recibir órdenes</h1>
-    <span class="pill small">Pago inicial por defecto: $0 · Efectivo</span>
+    <div>
+        <a href="{% url 'pos_orders_list' %}" class="btn btn-ghost">📋 Órdenes</a>
+        <span class="pill small">Pago inicial por defecto: $0 · Efectivo</span>
+    </div>
 </div>
 
 <div class="pos-wrap">
@@ -32,6 +35,20 @@
                     <input type="text" name="customer_phone" placeholder="10 dígitos">
                 </div>
 
+                <label style="margin-top:1rem">📅 Día de entrega</label>
+                <div class="row" style="align-items:center">
+                    <div style="flex:1">
+                        <input type="date" name="delivery_date" id="delivery-date"
+                               value="{{ default_delivery_date }}" min="{{ today_iso }}">
+                    </div>
+                    <div style="display:flex;gap:.3rem;margin-left:.5rem" id="delivery-quick">
+                        <button type="button" class="btn btn-ghost btn-sm" data-add-days="1">+1</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-add-days="2">+2</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-add-days="3">+3</button>
+                    </div>
+                </div>
+                <div class="muted" id="delivery-day-hint" style="margin-top:.2rem"></div>
+
                 <label>Servicios / prendas</label>
                 <div id="lines-list"></div>
                 <div style="margin:.6rem 0">
@@ -51,6 +68,15 @@
                         <select name="payment_method">
                             <option value="cash" selected>💵 Efectivo</option>
                             <option value="card">💳 Tarjeta</option>
+                        </select>
+                    </div>
+                    <div style="flex:1">
+                        <label>🏷️ Promoción</label>
+                        <select name="promo_id">
+                            <option value="">— Sin promoción —</option>
+                            {% for p in promos %}
+                                <option value="{{ p.pk }}">{{ p.name }} ({{ p.value_label }})</option>
+                            {% endfor %}
                         </select>
                     </div>
                 </div>
@@ -266,8 +292,6 @@
         });
         document.getElementById('total-weight').textContent = totalWeight.toFixed(2) + ' kg';
         document.getElementById('total-amount').textContent = '$' + totalAmount.toFixed(2);
-        const pay = document.getElementById('payment-amount');
-        if (!pay.dataset.touched) pay.value = totalAmount.toFixed(2);
     }
 
     document.getElementById('add-line-btn').addEventListener('click', () => {
@@ -312,6 +336,38 @@
         document.getElementById('new-customer-fields').classList.toggle('hidden', !e.target.checked);
         document.getElementById('customer-select').disabled = e.target.checked;
     });
+
+    // ---- Día de entrega ----
+    const deliveryInput = document.getElementById('delivery-date');
+    const deliveryHint = document.getElementById('delivery-day-hint');
+    const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+    function fmtISO(d) {
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return d.getFullYear() + '-' + mm + '-' + dd;
+    }
+    function skipSunday(d) {
+        if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+        return d;
+    }
+    function addDays(baseISO, days) {
+        const d = skipSunday(new Date(baseISO + 'T12:00:00'));
+        d.setDate(d.getDate() + days);
+        return fmtISO(skipSunday(d));
+    }
+    function showDeliveryHint() {
+        if (!deliveryInput.value) return;
+        deliveryHint.textContent = dayNames[new Date(deliveryInput.value + 'T12:00:00').getDay()];
+    }
+    deliveryInput.addEventListener('input', showDeliveryHint);
+    document.getElementById('delivery-quick').addEventListener('click', e => {
+        const btn = e.target.closest('[data-add-days]');
+        if (!btn) return;
+        deliveryInput.value = addDays(fmtISO(new Date()), parseInt(btn.dataset.addDays, 10));
+        showDeliveryHint();
+    });
+    showDeliveryHint();
 
     document.getElementById('order-form').addEventListener('submit', e => {
         const totalKg = parseFloat(document.getElementById('total-weight').textContent);

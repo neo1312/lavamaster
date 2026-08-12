@@ -6,18 +6,15 @@ from django.db import models, transaction
 from django.core.exceptions import ValidationError
 
 from customers.models import Customer
-from pricing.models import ServiceType
+from pricing.models import Promo, ServiceType
 
 STATUS_RECEIVED = 'received'
-STATUS_READY_TO_WASH = 'ready_to_wash'
 STATUS_ON_WASH = 'on_wash'
 STATUS_READY_TO_DELIVERY = 'ready_to_delivery'
 STATUS_DELIVERED = 'delivered'
-STATUS_COMPLETED = 'completed'
 
 ACTIVE_STATUSES = (
     STATUS_RECEIVED,
-    STATUS_READY_TO_WASH,
     STATUS_ON_WASH,
     STATUS_READY_TO_DELIVERY,
 )
@@ -30,23 +27,19 @@ PAYMENT_PARTIAL = 'partial'
 PAYMENT_FINAL = 'final'
 
 ALLOWED_TRANSITIONS = {
-    STATUS_RECEIVED: (STATUS_READY_TO_WASH,),
-    STATUS_READY_TO_WASH: (STATUS_ON_WASH,),
+    STATUS_RECEIVED: (STATUS_ON_WASH,),
     STATUS_ON_WASH: (STATUS_READY_TO_DELIVERY,),
     STATUS_READY_TO_DELIVERY: (STATUS_DELIVERED,),
-    STATUS_DELIVERED: (STATUS_COMPLETED,),
-    STATUS_COMPLETED: (),
+    STATUS_DELIVERED: (),
 }
 
 
 class Order(models.Model):
     class Status(models.TextChoices):
         RECEIVED = STATUS_RECEIVED, 'Recibido'
-        READY_TO_WASH = STATUS_READY_TO_WASH, 'Listo para lavar'
         ON_WASH = STATUS_ON_WASH, 'En lavado'
-        READY_TO_DELIVERY = STATUS_READY_TO_DELIVERY, 'Listo para entrega'
+        READY_TO_DELIVERY = STATUS_READY_TO_DELIVERY, 'Listo para entregar'
         DELIVERED = STATUS_DELIVERED, 'Entregado'
-        COMPLETED = STATUS_COMPLETED, 'Completado'
 
     number = models.PositiveIntegerField('Número de orden', unique=True, editable=False)
     customer = models.ForeignKey(
@@ -64,6 +57,14 @@ class Order(models.Model):
         'Subtotal', max_digits=12, decimal_places=2, default=Decimal('0.00'),
         editable=False,
     )
+    promo = models.ForeignKey(
+        Promo, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='orders', verbose_name='Promoción',
+    )
+    discount_amount = models.DecimalField(
+        'Descuento', max_digits=12, decimal_places=2, default=Decimal('0.00'),
+        editable=False,
+    )
     promised_at = models.DateField('Fecha prometida', null=True, blank=True)
     notes = models.TextField('Notas', blank=True)
     received_by = models.ForeignKey(
@@ -71,8 +72,9 @@ class Order(models.Model):
         blank=True, related_name='received_orders', verbose_name='Recibido por',
     )
     received_at = models.DateTimeField('Recibido', auto_now_add=True)
+    in_wash_at = models.DateTimeField('En lavado', null=True, blank=True)
+    ready_at = models.DateTimeField('Listo para entregar', null=True, blank=True)
     delivered_at = models.DateTimeField('Entregado', null=True, blank=True)
-    completed_at = models.DateTimeField('Completado', null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -99,7 +101,7 @@ class Order(models.Model):
         super().save(*args, **kwargs)
 
     def clean(self):
-        if self.status in (STATUS_DELIVERED, STATUS_COMPLETED) and self.balance_due > 0:
+        if self.status == STATUS_DELIVERED and self.balance_due > 0:
             raise ValidationError(
                 'No se puede cerrar la orden con saldo pendiente.'
             )
@@ -111,8 +113,50 @@ class Order(models.Model):
         )
 
     @property
+    def total(self):
+        return self.subtotal - self.discount_amount
+
+    @property
     def balance_due(self):
-        return self.subtotal - self.paid
+        return self.total - self.paid
+
+    def eligible_lines(self, promo=None):
+        """Líneas a las que aplica la promo (todas o solo las seleccionadas)."""
+        promo = promo or self.promo
+        lines = list(self.lines.all())
+        if promo is None or promo.apply_to_all:
+            return lines
+        ids = set(promo.services.values_list('pk', flat=True))
+        return [l for l in lines if l.service_type_id in ids]
+
+    def compute_discount(self, promo=None):
+        promo = promo or self.promo
+        if promo is None:
+            return Decimal('0.00')
+        eligible = self.eligible_lines(promo)
+        if not eligible:
+            return Decimal('0.00')
+        sub = sum((Decimal(l.subtotal) for l in eligible), Decimal('0.00'))
+        weight = sum((Decimal(l.weight_kg) for l in eligible), Decimal('0.00'))
+        two = Decimal('0.01')
+        if promo.promo_type == Promo.Type.PERCENT:
+            pct = min(Decimal(promo.value), Decimal('100'))
+            discount = (sub * pct / Decimal('100')).quantize(two)
+        elif promo.promo_type == Promo.Type.MONEY:
+            discount = min(Decimal(promo.value), sub).quantize(two)
+        else:  # weight
+            free = min(Decimal(promo.value), weight)
+            rate = sub / weight if weight else Decimal('0')
+            discount = (free * rate).quantize(two)
+            if discount > sub:
+                discount = sub.quantize(two)
+        return discount
+
+    def apply_promo(self, promo=None):
+        self.promo = promo
+        self.discount_amount = self.compute_discount(promo)
+        self.save(update_fields=['promo', 'discount_amount', 'updated_at'])
+        return self.discount_amount
 
     def refresh_totals(self):
         total_weight = sum(
@@ -123,7 +167,10 @@ class Order(models.Model):
         )
         self.total_weight_kg = total_weight
         self.subtotal = subtotal
-        self.save(update_fields=['total_weight_kg', 'subtotal', 'updated_at'])
+        self.discount_amount = self.compute_discount(self.promo)
+        self.save(update_fields=[
+            'total_weight_kg', 'subtotal', 'discount_amount', 'updated_at',
+        ])
 
     def transition_status(self, new_status, user=None):
         if new_status == self.status:
@@ -135,15 +182,16 @@ class Order(models.Model):
                 f'a {choices.get(new_status)}'
             )
         self.status = new_status
-        if new_status in (STATUS_DELIVERED, STATUS_COMPLETED):
+        if new_status == STATUS_DELIVERED:
             if self.balance_due > 0:
                 raise ValidationError(
                     'No se puede entregar una orden con saldo pendiente.'
                 )
-        if new_status == STATUS_DELIVERED:
             self.delivered_at = self.delivered_at or self.get_now()
-        if new_status == STATUS_COMPLETED:
-            self.completed_at = self.get_now()
+        elif new_status == STATUS_ON_WASH:
+            self.in_wash_at = self.in_wash_at or self.get_now()
+        elif new_status == STATUS_READY_TO_DELIVERY:
+            self.ready_at = self.ready_at or self.get_now()
         self.save()
 
     @staticmethod

@@ -69,6 +69,10 @@
     <table>
         <tr><td>Peso total</td><td class="right">{{ order.total_weight_kg }} kg</td></tr>
         <tr class="bold" style="font-size:14px"><td>SUBTOTAL</td><td class="right">${{ order.subtotal }}</td></tr>
+        {% if order.discount_amount %}
+            <tr><td>PROMO {{ order.promo.name }}</td><td class="right">-${{ order.discount_amount }}</td></tr>
+            <tr class="bold" style="font-size:14px"><td>TOTAL</td><td class="right">${{ order.total }}</td></tr>
+        {% endif %}
         {% for p in order.payments.all %}
             <tr><td>{{ p.get_method_display }} ({{ p.get_payment_type_display }})</td><td class="right">${{ p.amount }}</td></tr>
         {% empty %}

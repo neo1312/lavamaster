@@ -1,48 +1,91 @@
 {% extends 'base.html' %}
+{% load pos_extras %}
 {% block title %}Órdenes — Lavamaster{% endblock %}
 {% block content %}
 <div class="page-head">
     <h1>📋 Órdenes</h1>
-    <div class="chips" style="margin-top:0">
-        <a class="chip {% if date_filter == 'today' %}active w-today{% endif %}" href="?status={{ status_filter }}&date=today">📅 Hoy</a>
-        <a class="chip {% if date_filter == 'all' %}active w-today{% endif %}" href="?status={{ status_filter }}&date=all">🗓️ Todas</a>
+    <div>
+        <a href="{% url 'pos_home' %}" class="btn btn-ghost">🛒 POS</a>
+        <div class="chips" style="margin-top:0">
+            <a class="chip {% if date_filter == 'today' %}active w-today{% endif %}" href="?status={{ status_filter }}&date=today&delivery={{ delivery_filter }}{% if customer_filter %}&customer={{ customer_filter }}{% endif %}">📅 Recibidas hoy</a>
+            <a class="chip {% if date_filter == 'all' %}active w-today{% endif %}" href="?status={{ status_filter }}&date=all&delivery={{ delivery_filter }}{% if customer_filter %}&customer={{ customer_filter }}{% endif %}">🗓️ Todas</a>
+        </div>
     </div>
 </div>
 
-<div class="chips" style="margin-bottom:1rem">
+<div class="chips" style="margin-bottom:.5rem">
     {% for value, label, emoji in status_chips %}
         <a class="chip {% if status_filter == value %}active{% endif %}"
-           href="?{% if value %}status={{ value }}&{% endif %}date={{ date_filter }}">{{ emoji }} {{ label }}</a>
+           href="?{% if value %}status={{ value }}&{% endif %}date={{ date_filter }}&delivery={{ delivery_filter }}{% if customer_filter %}&customer={{ customer_filter }}{% endif %}">{{ emoji }} {{ label }}</a>
+    {% endfor %}
+</div>
+
+<div class="chips" style="margin-bottom:1rem">
+    <span class="chip-label">Entrega:</span>
+    {% for value, label in delivery_labels.items %}
+        <a class="chip {% if delivery_filter == value %}active{% endif %}"
+           href="?status={{ status_filter }}&date={{ date_filter }}&delivery={{ value }}{% if customer_filter %}&customer={{ customer_filter }}{% endif %}">{{ label }}</a>
     {% endfor %}
 </div>
 
 <div class="card">
+    <form method="get" class="row" style="gap:.6rem;align-items:center;margin-bottom:.8rem">
+        <input type="hidden" name="status" value="{{ status_filter }}">
+        <input type="hidden" name="date" value="{{ date_filter }}">
+        <input type="hidden" name="delivery" value="{{ delivery_filter }}">
+        <label style="margin:0;white-space:nowrap">Cliente:</label>
+        <select name="customer" style="flex:1" onchange="this.form.submit()">
+            <option value="">— Todos los clientes —</option>
+            {% for c in customers %}
+                <option value="{{ c.pk }}" {% if customer_filter == c.pk|stringformat:'s' %}selected{% endif %}>
+                    {{ c.name }}{% if c.phone %} · {{ c.phone }}{% endif %}
+                </option>
+            {% endfor %}
+        </select>
+        {% if customer_filter %}
+            <a class="btn btn-ghost btn-sm" href="?status={{ status_filter }}&date={{ date_filter }}&delivery={{ delivery_filter }}">✕</a>
+        {% endif %}
+    </form>
     <div class="table-wrap">
         <table class="data">
             <thead>
                 <tr>
-                    <th>#</th><th>Cliente</th><th>Fecha</th><th class="right">Kg</th>
-                    <th class="right">Total</th><th class="right">Saldo</th><th>Estado</th>
+                    <th>#</th><th>Cliente</th><th>Recibido</th><th class="right">Kg</th>
+                    <th class="right">Total</th><th class="right">Saldo</th><th>Promo</th><th>Entrega</th><th>Estado</th>
                 </tr>
             </thead>
             <tbody>
                 {% for o in orders %}
-                    <tr class="clickable" onclick="location.href='{% url 'pos_order_detail' o.pk %}'">
+                    <tr class="clickable {% if urgency|get_item:o.pk %}urgency-{{ urgency|get_item:o.pk }}{% endif %}" onclick="location.href='{% url 'pos_order_detail' o.pk %}'">
                         <td><strong>{{ o.ticket_number }}</strong></td>
                         <td>{{ o.customer.name }}</td>
                         <td>{{ o.received_at|date:'d/m H:i' }}</td>
                         <td class="right money">{{ o.total_weight_kg }}</td>
-                        <td class="right money">${{ o.subtotal }}</td>
+                        <td class="right money">${{ o.total }}</td>
                         <td class="right money {% if o.balance_due > 0 %}negative{% else %}positive{% endif %}">
                             ${{ o.balance_due }}
+                        </td>
+                        <td>
+                            {% if o.promo %}<span class="badge st-promo">{{ o.promo.name }}</span>{% else %}—{% endif %}
+                        </td>
+                        <td class="urgency-cell">
+                            {% if o.promised_at %}
+                                {% if urgency|get_item:o.pk %}<span class="urgency-dot u-{{ urgency|get_item:o.pk }}"></span>{% endif %}
+                                {{ o.promised_at|date:'d/m' }}
+                            {% else %}—{% endif %}
                         </td>
                         <td><span class="badge st-{{ o.status }}">{{ o.get_status_display }}</span></td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="7" class="muted">Sin órdenes aquí 🫧</td></tr>
+                    <tr><td colspan="9" class="muted">Sin órdenes aquí 🫧</td></tr>
                 {% endfor %}
             </tbody>
         </table>
+    </div>
+    <div class="legend" style="margin-top:.8rem">
+        <span><span class="urgency-dot u-red"></span> Urgente</span>
+        <span><span class="urgency-dot u-yellow"></span> Intermedio</span>
+        <span><span class="urgency-dot u-green"></span> Con tiempo</span>
     </div>
 </div>
 {% endblock %}

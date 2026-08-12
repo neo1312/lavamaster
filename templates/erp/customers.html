@@ -63,7 +63,7 @@
                         <td>{{ c.email|default:'—' }}</td>
                         <td>{{ c.rfc|default:'—' }}</td>
                         <td>
-                            <span class="badge {% if c.blacklisted %}st-completed{% else %}st-delivered{% endif %}">
+                            <span class="badge {% if c.blacklisted %}st-any{% else %}st-delivered{% endif %}">
                                 {{ c.blacklisted|yesno:'Bloqueado,Normal' }}
                             </span>
                         </td>

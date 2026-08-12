@@ -248,3 +248,160 @@ class PrintQueueTests(TestCase):
         self.assertEqual(data['subtotal'], 50.0)
         self.assertIn('balance_due', data)
         self.assertIn('payments', data)
+
+
+class PosDeliveryFlowTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            'admin3', 'admin3@test.local', 'pass', role=User.Role.ADMIN
+        )
+        self.client.force_login(self.admin)
+        self.camisa = ServiceType.objects.create(
+            name='Camisa', unit='piece', rate_per_kg='25.00'
+        )
+
+    def _create(self, name, phone='', delivery=None):
+        data = {
+            'customer_name': name,
+            'customer_phone': phone,
+            'service_type': [str(self.camisa.pk)],
+            'weight': ['2'],
+            'payment_amount': '0.00',
+            'payment_method': 'cash',
+        }
+        if delivery:
+            data['delivery_date'] = delivery
+        return self.client.post('/pos/', data)
+
+    def test_default_delivery_skips_sunday(self):
+        from pos.views import default_delivery_date
+        today = timezone.localdate()
+        result = default_delivery_date()
+        self.assertEqual(result.weekday() != 6, True)
+        self.assertIn((result - today).days, (2, 3))
+
+    def test_create_order_with_delivery_date(self):
+        from orders.models import Order
+        today = timezone.localdate()
+        delivery = today + timedelta(days=5)
+        response = self._create('Ent Carlos', delivery=delivery.isoformat())
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.latest('id')
+        self.assertEqual(order.promised_at, delivery)
+
+    def test_duplicate_customer_auto_linked(self):
+        from customers.models import Customer
+        from orders.models import Order
+        self._create('Juan Duplicado', phone='5550001111')
+        self.assertEqual(Customer.objects.count(), 1)
+        self._create('Juan Duplicado', phone='5550001111')
+        self.assertEqual(Customer.objects.count(), 1)
+        customer = Customer.objects.get(name='Juan Duplicado')
+        self.assertEqual(customer.orders.count(), 2)
+        self.assertEqual(Order.objects.count(), 2)
+
+    def test_orders_list_delivery_filters(self):
+        today = timezone.localdate()
+        self._create('Entrega Hoy', delivery=today.isoformat())
+        self._create('Entrega Manana', delivery=(today + timedelta(days=1)).isoformat())
+        self._create('Entrega Futura', delivery=(today + timedelta(days=6)).isoformat())
+        self.client.get('/pos/orders/?date=all')  # consume mensajes
+
+        response = self.client.get('/pos/orders/?delivery=today&date=all')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '000001')
+        self.assertNotContains(response, '000002')
+        self.assertNotContains(response, '000003')
+
+        response = self.client.get('/pos/orders/?delivery=3days&date=all')
+        self.assertContains(response, '000001')
+        self.assertContains(response, '000002')
+        self.assertNotContains(response, '000003')
+
+    def test_delivery_level_intervals(self):
+        from pos.views import delivery_level
+        self.assertEqual(delivery_level(None), '')
+        self.assertEqual(delivery_level(-1), 'red')
+        self.assertEqual(delivery_level(0), 'red')
+        self.assertEqual(delivery_level(1), 'red')
+        self.assertEqual(delivery_level(2), 'yellow')
+        self.assertEqual(delivery_level(3), 'yellow')
+        self.assertEqual(delivery_level(4), 'green')
+        self.assertEqual(delivery_level(10), 'green')
+
+    def test_urgency_map_on_orders_list(self):
+        from orders.models import Order
+        today = timezone.localdate()
+        self._create('Urgente Cliente', delivery=today.isoformat())
+        order = Order.objects.latest('id')
+        response = self.client.get('/pos/orders/?date=all')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'urgency-red')
+        self.assertContains(response, 'u-red')
+
+    def test_orders_list_filters_by_client(self):
+        from customers.models import Customer
+        self._create('Cliente Uno', phone='5551110000')
+        self._create('Cliente Uno', phone='5551110000')
+        self._create('Otra Persona', phone='5559998888')
+        customer = Customer.objects.get(name='Cliente Uno')
+        self.client.get('/pos/orders/?date=all')  # consume mensajes
+        response = self.client.get(f'/pos/orders/?customer={customer.pk}&date=all')
+        self.assertEqual(response.status_code, 200)
+        # 2 filas de la tabla + 1 opción en el select
+        self.assertContains(response, 'Cliente Uno', count=3)
+        # Otra Persona solo aparece en el select (sin órdenes mostradas)
+        self.assertContains(response, 'Otra Persona', count=1)
+
+        response = self.client.get('/pos/orders/?customer=999999&date=all')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Sin órdenes aquí')
+
+    def test_create_order_with_promo(self):
+        from orders.models import Order
+        from pricing.models import Promo
+        promo = Promo.objects.create(
+            name='10%', promo_type='percent', value='10.00'
+        )
+        response = self._create('Promo Cliente', delivery=None)
+        order = Order.objects.latest('id')
+        self.assertEqual(order.promo, None)
+        self.assertEqual(order.discount_amount, 0)
+
+        response = self.client.post('/pos/', {
+            'customer_name': 'Promo Cliente',
+            'service_type': [str(self.camisa.pk)],
+            'weight': ['2'],
+            'payment_amount': '0.00',
+            'payment_method': 'cash',
+            'promo_id': str(promo.pk),
+        })
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.latest('id')
+        self.assertEqual(order.promo, promo)
+        # Camisa: 2 × 25 = 50.00, 10% = 5.00
+        self.assertEqual(order.discount_amount, 5.00)
+        self.assertEqual(order.total, 45.00)
+        self.assertEqual(order.balance_due, 45.00)
+
+    def test_ticket_json_includes_promo(self):
+        from orders.models import Order
+        from pricing.models import Promo
+        promo = Promo.objects.create(
+            name='10%', promo_type='percent', value='10.00'
+        )
+        self.client.post('/pos/', {
+            'customer_name': 'Ticket Promo',
+            'service_type': [str(self.camisa.pk)],
+            'weight': ['2'],
+            'payment_amount': '0.00',
+            'payment_method': 'cash',
+            'promo_id': str(promo.pk),
+        })
+        order = Order.objects.latest('id')
+        response = self.client.get(f'/pos/print/ticket/{order.pk}/json/')
+        data = response.json()
+        self.assertEqual(data['promo_name'], '10%')
+        self.assertEqual(data['discount_amount'], 5.0)
+        self.assertEqual(data['total'], 45.0)
+        self.assertEqual(data['balance_due'], 45.0)

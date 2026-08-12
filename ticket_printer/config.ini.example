@@ -9,3 +9,12 @@ printer = ferre
 
 ; Nombre del negocio que aparece arriba del ticket
 store_name = LAVAMASTER
+
+; Telefono que sale centrado debajo del nombre
+phone = 5658477700
+
+; Linea de servicios que sale en el footer del ticket
+service_line = Contamos con servicio a domicilio
+
+; Mensaje de promocion en el footer del ticket
+promo_message = Promocion Junta 10 tickets y llevate 2 kg gratis o $30 pesos de descuento

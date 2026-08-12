@@ -2,7 +2,7 @@ import io
 import json
 import re
 import zipfile
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -17,6 +17,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from customers.models import Customer
+from erp.models import SystemSetting
 from orders.models import (
     Order,
     OrderLine,
@@ -25,16 +26,14 @@ from orders.models import (
     ACTIVE_STATUSES,
     ALLOWED_TRANSITIONS,
 )
-from pricing.models import ServiceCategory, ServiceType
+from pricing.models import Promo, ServiceCategory, ServiceType
 
 STATUS_CHIPS = [
     ('', 'Todos', '📋'),
     ('received', 'Recibido', '📥'),
-    ('ready_to_wash', 'Listo para lavar', '🧺'),
     ('on_wash', 'En lavado', '🫧'),
-    ('ready_to_delivery', 'Listo para entrega', '📦'),
+    ('ready_to_delivery', 'Listo para entregar', '📦'),
     ('delivered', 'Entregado', '✅'),
-    ('completed', 'Completado', '✔️'),
 ]
 
 
@@ -50,6 +49,41 @@ def _service_label(st):
     """Etiqueta de una opción no agrupada (pieza / kg simple)."""
     unit_txt = 'kg' if st.unit == ServiceType.Unit.KG else 'pieza'
     return f'{st.name} · ${st.rate_per_kg}/{unit_txt}'
+
+
+def default_delivery_date():
+    """Entrega por defecto: hoy + 2 días; si cae domingo, salta al lunes."""
+    today = timezone.localdate()
+    delivery = today + timedelta(days=2)
+    if delivery.weekday() == 6:
+        delivery += timedelta(days=1)
+    return delivery
+
+
+def delivery_level(days_left, thresholds=None):
+    """Nivel de urgencia según días que faltan para la entrega."""
+    if days_left is None:
+        return ''
+    thresholds = thresholds or SystemSetting.delivery_thresholds()
+    if days_left <= 0 or days_left <= thresholds['urgent']:
+        return 'red'
+    if days_left <= thresholds['soon']:
+        return 'yellow'
+    return 'green'
+
+
+def _find_or_create_customer(name, phone):
+    """Busca al cliente por nombre (+teléfono) y evita duplicados."""
+    name = (name or '').strip()
+    phone = (phone or '').strip()
+    existing = None
+    if phone:
+        existing = Customer.objects.filter(name__iexact=name, phone=phone).first()
+    else:
+        existing = Customer.objects.filter(name__iexact=name).first()
+    if existing:
+        return existing, True
+    return Customer.objects.create(name=name, phone=phone), False
 
 
 def _build_service_options():
@@ -133,7 +167,15 @@ def pos_home(request):
         if customer_id:
             customer = get_object_or_404(Customer, pk=customer_id)
         elif customer_name:
-            customer = Customer.objects.create(name=customer_name, phone=customer_phone)
+            customer, was_duplicate = _find_or_create_customer(
+                customer_name, customer_phone
+            )
+            if was_duplicate:
+                messages.warning(
+                    request,
+                    f'Cliente ya registrado: {customer.name} — se vincula a su '
+                    f'historial ({customer.orders.count()} órdenes).',
+                )
         else:
             messages.error(request, 'Selecciona un cliente o captura un nombre.')
             return redirect('pos_home')
@@ -165,6 +207,13 @@ def pos_home(request):
             return redirect('pos_home')
 
         order = Order.objects.create(customer=customer, received_by=request.user)
+        delivery_date = request.POST.get('delivery_date', '').strip()
+        if delivery_date:
+            try:
+                order.promised_at = date.fromisoformat(delivery_date)
+                order.save(update_fields=['promised_at'])
+            except ValueError:
+                pass
         for service_type, unit, amount in lines:
             if unit == 'piece':
                 OrderLine.objects.create(
@@ -177,6 +226,12 @@ def pos_home(request):
                     weight_kg=amount,
                 )
         order.refresh_totals()
+
+        promo_id = request.POST.get('promo_id', '')
+        if promo_id:
+            promo = Promo.valid_queryset().filter(pk=promo_id).first()
+            if promo:
+                order.apply_promo(promo)
 
         payment_amount = _parse_weight(request.POST.get('payment_amount') or '0')
         payment_method = request.POST.get(
@@ -203,6 +258,9 @@ def pos_home(request):
         'units_json': json.dumps(options['units']),
         'tiers_json': json.dumps(options['tier_map']),
         'customers': Customer.objects.order_by('name'),
+        'promos': Promo.valid_queryset(),
+        'default_delivery_date': default_delivery_date().isoformat(),
+        'today_iso': timezone.localdate().isoformat(),
         'active_page': 'pos',
     })
 
@@ -216,18 +274,58 @@ def orders_list(request):
         status_filter = ''
 
     date_filter = request.GET.get('date', 'today')
+    delivery_labels = {
+        'all': 'Todas',
+        'today': 'Hoy',
+        'tomorrow': 'Mañana',
+        '3days': 'Próximos 3 días',
+    }
+    delivery_filter = request.GET.get('delivery', 'all')
+    if delivery_filter not in delivery_labels:
+        delivery_filter = 'all'
 
-    orders = Order.objects.select_related('customer').order_by('-number')
+    customer_filter = request.GET.get('customer', '')
+    if customer_filter:
+        try:
+            customer_filter = str(int(customer_filter))
+        except ValueError:
+            customer_filter = ''
+
+    orders = Order.objects.select_related('customer', 'promo').order_by('-number')
     if status_filter:
         orders = orders.filter(status=status_filter)
     if date_filter == 'today':
         orders = orders.filter(received_at__date=timezone.localdate())
+    if customer_filter:
+        orders = orders.filter(customer_id=customer_filter)
+
+    today = timezone.localdate()
+    if delivery_filter == 'today':
+        orders = orders.filter(promised_at=today)
+    elif delivery_filter == 'tomorrow':
+        orders = orders.filter(promised_at=today + timedelta(days=1))
+    elif delivery_filter == '3days':
+        orders = orders.filter(
+            promised_at__range=(today, today + timedelta(days=3))
+        )
+
+    thresholds = SystemSetting.delivery_thresholds()
+    urgency = {
+        o.pk: delivery_level((o.promised_at - today).days, thresholds)
+        for o in orders
+        if o.promised_at and o.status != Order.Status.DELIVERED
+    }
 
     return render(request, 'pos/orders_list.html', {
         'orders': orders,
         'status_chips': STATUS_CHIPS,
         'status_filter': status_filter,
         'date_filter': date_filter,
+        'delivery_filter': delivery_filter,
+        'delivery_labels': delivery_labels,
+        'customer_filter': customer_filter,
+        'customers': Customer.objects.order_by('name'),
+        'urgency': urgency,
         'active_page': 'orders',
     })
 
@@ -267,6 +365,21 @@ def pos_order_detail(request, pk):
                 )
             except ValidationError as exc:
                 messages.error(request, exc.messages[0])
+        elif action == 'promo':
+            promo_id = request.POST.get('promo_id', '')
+            if promo_id:
+                promo = Promo.valid_queryset().filter(pk=promo_id).first()
+                if not promo:
+                    messages.error(request, 'Esa promoción ya no está vigente.')
+                else:
+                    discount = order.apply_promo(promo)
+                    messages.success(
+                        request,
+                        f'Promo aplicada: {promo.name} (-${discount}) 🏷️',
+                    )
+            else:
+                order.apply_promo(None)
+                messages.success(request, 'Promoción retirada.')
         return redirect('pos_order_detail', pk=pk)
 
     next_statuses = [
@@ -275,25 +388,25 @@ def pos_order_detail(request, pk):
     ]
 
     status_flow = [
-        ('received', 'Recibido', '📥'),
-        ('ready_to_wash', 'Listo para lavar', '🧺'),
-        ('on_wash', 'En lavado', '🫧'),
-        ('ready_to_delivery', 'Listo para entrega', '📦'),
-        ('delivered', 'Entregado', '✅'),
-        ('completed', 'Completado', '✔️'),
+        ('received', 'Recibido', '📥', 'received_at'),
+        ('on_wash', 'En lavado', '🫧', 'in_wash_at'),
+        ('ready_to_delivery', 'Listo para entregar', '📦', 'ready_at'),
+        ('delivered', 'Entregado', '✅', 'delivered_at'),
     ]
     current_idx = next(
-        i for i, (v, _, _) in enumerate(status_flow) if v == order.status
+        i for i, (v, _, _, _) in enumerate(status_flow) if v == order.status
     )
     timeline = []
-    for i, (value, label, emoji) in enumerate(status_flow):
+    for i, (value, label, emoji, field) in enumerate(status_flow):
         state = 'current' if value == order.status else ('done' if i < current_idx else 'pending')
-        timeline.append((state, value, label, emoji))
+        ts = getattr(order, field) or None
+        timeline.append((state, value, label, emoji, ts))
 
     return render(request, 'pos/order_detail.html', {
         'order': order,
         'next_statuses': next_statuses,
         'timeline': timeline,
+        'promos': Promo.valid_queryset(),
         'active_page': 'pos',
     })
 
@@ -337,6 +450,9 @@ def _ticket_json(order):
         'lines': [line_json(l) for l in order.lines.all()],
         'total_weight_kg': float(order.total_weight_kg),
         'subtotal': float(order.subtotal),
+        'promo_name': order.promo.name if order.promo else '',
+        'discount_amount': float(order.discount_amount),
+        'total': float(order.total),
         'payments': [payment_json(p) for p in order.payments.all()],
         'balance_due': float(order.balance_due),
         'notes': order.notes,

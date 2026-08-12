@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ServiceCategory, ServiceType
+from .models import Promo, ServiceCategory, ServiceType
 
 
 @admin.register(ServiceCategory)
@@ -22,3 +22,14 @@ class ServiceTypeAdmin(admin.ModelAdmin):
         'category', 'unit', 'min_weight_kg', 'max_weight_kg',
         'rate_per_kg', 'estimated_days', 'active', 'sort_order',
     )
+
+
+@admin.register(Promo)
+class PromoAdmin(admin.ModelAdmin):
+    list_display = (
+        'name', 'code', 'promo_type', 'value', 'apply_to_all',
+        'valid_from', 'valid_until', 'active',
+    )
+    list_filter = ('promo_type', 'active', 'apply_to_all')
+    search_fields = ('name', 'code')
+    filter_horizontal = ('services',)
