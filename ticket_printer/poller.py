@@ -73,7 +73,7 @@ def clean_text(text):
     text = unicodedata.normalize("NFKD", str(text)).encode(
         "ascii", "ignore"
     ).decode("ascii")
-    return re.sub(r"[^a-zA-Z0-9\s\#\$\.\,\-]", "", text)
+    return re.sub(r"[^a-zA-Z0-9\s\#\$\.\,\-%:()]", "", text)
 
 
 def title_case(text):
@@ -83,9 +83,9 @@ def title_case(text):
 
 def _money(value):
     try:
-        return "${:,.2f}".format(float(value))
+        return "${:,.0f}".format(round(float(value)))
     except (TypeError, ValueError):
-        return "$0.00"
+        return "$0"
 
 
 def _date_str(iso):
@@ -94,6 +94,17 @@ def _date_str(iso):
         return dt.strftime("%d/%m/%Y %H:%M")
     except (ValueError, TypeError):
         return clean_text(iso)
+
+
+MONEY_COL = 24
+
+
+def _amount_line(label, money_str):
+    """Linea de totales con el signo $ alineado en la columna MONEY_COL."""
+    idx = money_str.find("$")
+    label = clean_text(label)[: MONEY_COL - 1]
+    pad = max(0, MONEY_COL - len(label) - idx)
+    return label + " " * pad + money_str
 
 
 def format_ticket(data, store_name, phone="", service_line="", promo_message=""):
@@ -132,20 +143,19 @@ def format_ticket(data, store_name, phone="", service_line="", promo_message="")
     lines.append("-" * w)
 
     lines.append("Peso total: {} kg".format(data.get("total_weight_kg", 0)))
-    lines.append("SUBTOTAL: {:>24}".format(_money(data.get("subtotal"))))
+    lines.append(_amount_line("SUBTOTAL:", _money(data.get("subtotal"))))
     discount = data.get("discount_amount") or 0
     promo_name = clean_text(data.get("promo_name", "")) or "PROMO"
     if discount > 0:
-        lines.append("{}: {:>24}".format(promo_name[:12], "-" + _money(discount)))
-        lines.append("TOTAL: {:>24}".format(_money(data.get("total"))))
+        lines.extend(textwrap.wrap("PROMO: {}".format(promo_name), w))
+        lines.append(_amount_line("DESCUENTO:", "-" + _money(discount)))
+        lines.append(_amount_line("TOTAL:", _money(data.get("total"))))
     for p in data.get("payments", []):
         label = "{} ({})".format(p.get("method", ""), p.get("payment_type", ""))
-        lines.append(
-            "{:<24}{:>8}".format(clean_text(label)[:24], _money(p.get("amount")))
-        )
+        lines.append(_amount_line(label, _money(p.get("amount"))))
     if not data.get("payments"):
-        lines.append("{:<24}{:>8}".format("Pagos", _money(0)))
-    lines.append("TOTAL A PAGAR: {:>15}".format(_money(data.get("balance_due"))))
+        lines.append(_amount_line("Pagos", _money(0)))
+    lines.append(_amount_line("TOTAL A PAGAR:", _money(data.get("balance_due"))))
     lines.append("-" * w)
     if service_line:
         lines.extend(textwrap.wrap(service_line, w))
