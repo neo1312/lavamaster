@@ -206,6 +206,38 @@ class PrintQueueTests(TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
+    def test_queue_accepts_localized_four_digit_ticket_from_button(self):
+        import json
+        import re
+        from orders.models import PrintJob
+
+        self.order.number = 1000
+        self.order.save(update_fields=['number'])
+        page = self.client.get('/pos/orders/%d/' % self.order.pk)
+        self.assertEqual(page.status_code, 200)
+        match = re.search(
+            r'data-ticket-number="([^"]+)"', page.content.decode()
+        )
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group(1), '1000')
+        response = self.client.post(
+            '/pos/print/queue/',
+            data=json.dumps({'number': match.group(1)}),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['success'])
+        self.assertTrue(
+            PrintJob.objects.filter(order=self.order).exists()
+        )
+
+    def test_queue_rejects_non_numeric_number(self):
+        response = self.client.post(
+            '/pos/print/queue/', data='{"number": "1,000"}',
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_pending_lists_jobs(self):
         from orders.models import PrintJob
         job = PrintJob.new_job(self.order)

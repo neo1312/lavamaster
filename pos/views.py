@@ -468,9 +468,13 @@ def print_queue(request):
         data = json.loads(request.body)
     except (ValueError, TypeError):
         return JsonResponse({'error': 'JSON inválido'}, status=400)
-    number = str(data.get('number', '')).strip()
-    if not number:
+    raw_number = str(data.get('number', '')).strip()
+    if not raw_number:
         return JsonResponse({'error': 'number requerido'}, status=400)
+    try:
+        number = int(raw_number)
+    except ValueError:
+        return JsonResponse({'error': 'number inválido'}, status=400)
     order = get_object_or_404(Order, number=number)
     job = PrintJob.new_job(order)
     return JsonResponse({'success': True, 'job_id': job.job_id})
