@@ -21,6 +21,7 @@ media/
 .env
 .env.stage
 .env.prod
+.env.prod2
 
 # IDE
 .vscode/

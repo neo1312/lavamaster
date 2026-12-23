@@ -1,5 +1,5 @@
 #!/bin/bash
-# Backup de bases de datos de Lavamaster (stage + prod) en el VPS.
+# Backup de bases de datos de Lavamaster (stage + prod + prod2) en el VPS.
 # Programar en cron: 30 2 * * * /app/lavamaster/scripts/backup.sh >> /var/log/lavamaster_backup.log 2>&1
 set -e
 
@@ -29,6 +29,7 @@ backup_db() {
 
 backup_db /app/lavamaster_stage docker-compose.stage.yml .env.stage lavamaster_stage
 backup_db /app/lavamaster docker-compose.prod.yml .env.prod lavamaster_prod
+backup_db /app/lavamaster_prod2 docker-compose.prod2.yml .env.prod2 lavamaster_prod2
 
 # Conservar últimos 14 días
 find "$BACKUP_DIR" -name "*.sql.gz" -mtime +14 -delete

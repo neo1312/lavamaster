@@ -12,5 +12,6 @@ db.sqlite3
 .env
 .env.stage
 .env.prod
+.env.prod2
 staticfiles/
 media/
