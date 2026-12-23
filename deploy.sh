@@ -59,14 +59,16 @@ confirm() {
 deploy_remote() {
     local stack="$1"
     stack_config "$stack"
+    local health_host="${VPS_HOST#*@}"
     echo "==> Deploying $stack: $VPS_HOST:$STACK_DIR (:$STACK_PORT)"
-    ssh "$VPS_HOST" bash -s -- "$STACK_DIR" "$COMPOSE_FILE" "$ENV_FILE" "$STACK_PORT" "$stack" <<'REMOTE'
+    ssh "$VPS_HOST" bash -s -- "$STACK_DIR" "$COMPOSE_FILE" "$ENV_FILE" "$STACK_PORT" "$stack" "$health_host" <<'REMOTE'
 set -euo pipefail
 DIR="$1"
 COMPOSE_FILE="$2"
 ENV_FILE="$3"
 PORT="$4"
 STACK="$5"
+HEALTH_HOST="$6"
 
 cd "$DIR"
 echo "Pulling main in $DIR ..."
@@ -75,10 +77,10 @@ git pull --ff-only
 echo "Building and starting $STACK ..."
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --build --remove-orphans
 
-echo "Health checking http://127.0.0.1:$PORT/ ..."
+echo "Health checking http://$HEALTH_HOST:$PORT/ ..."
 code="000"
 for _ in $(seq 1 30); do
-    code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" || true)
+    code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $HEALTH_HOST" "http://127.0.0.1:$PORT/" || true)
     case "$code" in
         2[0-9][0-9]|3[0-9][0-9]) break ;;
     esac
