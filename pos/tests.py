@@ -781,6 +781,9 @@ class TouchLayoutTests(TestCase):
         self.assertContains(response, 'service-modal')
         self.assertContains(response, 'service-tile')
         self.assertContains(response, 'touch-keypad')
+        self.assertContains(response, 'payment-modal')
+        self.assertContains(response, 'payment-btn')
+        self.assertContains(response, 'id="payment-amount" value="0.00"')
 
     def test_desktop_home_keeps_standard_layout(self):
         self.client.cookies['lm_device'] = 'pc'

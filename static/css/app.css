@@ -738,3 +738,22 @@ select.service-type option.band-active {
 .touch-mode .modal-line-value { font-size: 1.5rem; font-weight: 900; text-align: center; min-height: 56px; }
 .touch-mode #range-table-wrap .range-table { margin-top: 0; }
 .touch-mode .range-preview { margin-top: .5rem; }
+
+
+/* ---------- POS Touch: pago inicial (botón + popup) ---------- */
+.pay-btn {
+    display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+    width: 100%; min-height: 54px; padding: .5rem .9rem;
+    font: inherit; color: var(--ink); text-align: left;
+    border: 2px solid var(--border); border-radius: .8rem; background: #f8fafc; cursor: pointer;
+}
+.pay-btn:active { border-color: var(--primary); background: #f0f9ff; }
+.pay-btn strong { font-size: 1.4rem; font-weight: 900; color: var(--primary-dark); font-variant-numeric: tabular-nums; }
+.pay-btn .pay-btn-hint { font-size: .74rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.payment-display {
+    text-align: center; font-size: 2.1rem; font-weight: 900;
+    color: var(--primary-dark); font-variant-numeric: tabular-nums;
+    padding: .15rem 0 .45rem;
+}
+.payment-quick { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .45rem; }
+.touch-mode .modal-payment { width: min(560px, 100%); }
