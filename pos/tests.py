@@ -778,6 +778,9 @@ class TouchLayoutTests(TestCase):
         self.assertContains(response, 'pos-fixed')
         self.assertContains(response, 'touch-cols')
         self.assertContains(response, 'Registrar orden')
+        self.assertContains(response, 'service-modal')
+        self.assertContains(response, 'service-tile')
+        self.assertContains(response, 'touch-keypad')
 
     def test_desktop_home_keeps_standard_layout(self):
         self.client.cookies['lm_device'] = 'pc'

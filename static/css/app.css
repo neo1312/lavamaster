@@ -700,3 +700,41 @@ select.service-type option.band-active {
     .touch-mode.pos-fixed .btn { min-height: 42px; }
     .touch-mode.pos-fixed .btn-lg { min-height: 52px; }
 }
+
+
+/* ---------- POS: selector de servicio + teclado numérico touch ---------- */
+.modal-service { width: min(760px, 96vw); }
+.modal-hint { margin: 0 0 .4rem; font-size: .92rem; }
+.service-picker { display: flex; flex-direction: column; gap: .6rem; }
+.service-group-title {
+    font-size: .8rem; font-weight: 900; text-transform: uppercase;
+    letter-spacing: .4px; color: var(--muted); margin-bottom: .25rem;
+}
+.service-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .5rem; }
+.service-tile {
+    font: inherit; font-weight: 800; font-size: 1rem; line-height: 1.2; text-align: left;
+    min-height: 56px; padding: .65rem .85rem; border-radius: .9rem;
+    border: 2px solid var(--border); background: #f8fafc; color: var(--ink); cursor: pointer;
+}
+.service-tile:hover, .service-tile:active { border-color: var(--primary); background: #f0f9ff; }
+.touch-mode .modal-service { width: min(880px, 100%); }
+.touch-mode .service-tile { min-height: 68px; font-size: 1.12rem; }
+.line-service-name { font-weight: 900; font-size: 1.15rem; color: var(--primary-dark); margin: .1rem 0 .1rem; }
+.modal-value-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.modal-value-row label { margin: .45rem 0 .25rem; }
+.link-btn {
+    background: none; border: none; font: inherit; font-weight: 800; font-size: .9rem;
+    color: var(--primary-dark); cursor: pointer; padding: .2rem .4rem; text-decoration: underline;
+}
+.touch-keypad { display: none; grid-template-columns: repeat(6, 1fr); gap: .4rem; margin-top: .5rem; }
+.touch-mode .touch-keypad { display: grid; }
+.touch-keypad button {
+    font: inherit; font-weight: 900; font-size: 1.35rem; min-height: 54px;
+    border-radius: .8rem; border: 2px solid var(--border); background: #f8fafc; color: var(--ink);
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.touch-keypad button:active { background: #e0f2fe; border-color: var(--primary); }
+.touch-keypad button[data-key="back"] { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+.touch-mode .modal-line-value { font-size: 1.5rem; font-weight: 900; text-align: center; min-height: 56px; }
+.touch-mode #range-table-wrap .range-table { margin-top: 0; }
+.touch-mode .range-preview { margin-top: .5rem; }

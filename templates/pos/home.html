@@ -204,14 +204,35 @@
 </div>
 {% endif %}
 
+<div class="modal-overlay hidden" id="service-modal" aria-hidden="true">
+    <div class="modal modal-service" role="dialog" aria-modal="true" aria-labelledby="service-modal-title">
+        <div class="modal-head">
+            <h3 id="service-modal-title">➕ Agregar prenda / servicio</h3>
+            <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">✕</button>
+        </div>
+        <p class="muted modal-hint">Toca el servicio o prenda que quieres agregar.</p>
+        <div class="service-picker">
+            {% for group in service_groups %}
+                <div class="service-group">
+                    <div class="service-group-title">{% if group.emoji %}{{ group.emoji }} {% endif %}{{ group.name }}</div>
+                    <div class="service-tiles">
+                        {% for opt in group.options %}
+                            <button type="button" class="service-tile" data-service-pk="{{ opt.pk }}">{{ opt.label }}</button>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
 <div class="modal-overlay hidden" id="line-modal" aria-hidden="true">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="line-modal-title">
         <div class="modal-head">
             <h3 id="line-modal-title">➕ Agregar prenda / servicio</h3>
             <button type="button" class="modal-close" data-modal-close aria-label="Cerrar">✕</button>
         </div>
-        <label>Servicio</label>
-        <select class="modal-service-type">
+        <select class="modal-service-type hidden" aria-hidden="true" tabindex="-1">
             {% for group in service_groups %}
                 <optgroup label="{% if group.emoji %}{{ group.emoji }} {% endif %}{{ group.name }}">
                     {% for opt in group.options %}
@@ -220,8 +241,26 @@
                 </optgroup>
             {% endfor %}
         </select>
-        <label id="line-value-label">Peso (kg)</label>
-        <input type="text" class="modal-line-value" inputmode="decimal" placeholder="Peso (kg)">
+        <div class="line-service-name" id="line-service-name"></div>
+        <div class="modal-value-row">
+            <label id="line-value-label">Peso (kg)</label>
+            <button type="button" class="link-btn" id="modal-clear-value">Limpiar</button>
+        </div>
+        <input type="text" class="modal-line-value" inputmode="decimal" placeholder="Peso (kg)" autocomplete="off">
+        <div class="touch-keypad" id="touch-keypad" aria-label="Teclado numérico">
+            <button type="button" data-key="1">1</button>
+            <button type="button" data-key="2">2</button>
+            <button type="button" data-key="3">3</button>
+            <button type="button" data-key="4">4</button>
+            <button type="button" data-key="5">5</button>
+            <button type="button" data-key="6">6</button>
+            <button type="button" data-key="7">7</button>
+            <button type="button" data-key="8">8</button>
+            <button type="button" data-key="9">9</button>
+            <button type="button" data-key="0">0</button>
+            <button type="button" data-key=".">.</button>
+            <button type="button" data-key="back" aria-label="Borrar">⌫</button>
+        </div>
         <div class="range-table-wrap hidden" id="range-table-wrap">
             <table class="data range-table" id="range-table">
                 <thead>
@@ -232,6 +271,7 @@
         </div>
         <div class="range-preview hidden"></div>
         <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" id="modal-back-service" style="margin-right:auto">← Servicio</button>
             <button type="button" class="btn btn-muted" data-modal-close>Cancelar</button>
             <button type="button" class="btn btn-success" id="modal-add-line">Agregar</button>
         </div>
@@ -336,6 +376,11 @@
     const modalSel = document.querySelector('.modal-service-type');
     const modalVal = document.querySelector('.modal-line-value');
     const preview = document.querySelector('.range-preview');
+    const serviceModal = document.getElementById('service-modal');
+    const lineModal = document.getElementById('line-modal');
+    const keypad = document.getElementById('touch-keypad');
+    const isTouchDevice = document.body.classList.contains('touch-mode');
+    if (isTouchDevice) modalVal.readOnly = true;
 
     function updateModalPreview() {
         const pk = modalSel.value;
@@ -343,6 +388,8 @@
         const labelEl = document.getElementById('line-value-label');
         labelEl.textContent = isPiece ? 'Cantidad' : 'Peso (kg)';
         modalVal.placeholder = isPiece ? 'Cantidad' : 'Peso (kg)';
+        const nameEl = document.getElementById('line-service-name');
+        if (nameEl) nameEl.textContent = optionLabel(pk);
 
         preview.classList.add('hidden');
         preview.classList.remove('warn');
@@ -412,7 +459,58 @@
     document.getElementById('add-line-btn').addEventListener('click', () => {
         modalVal.value = '';
         updateModalPreview();
+        openModal('#service-modal');
+    });
+
+    serviceModal.addEventListener('click', e => {
+        const tile = e.target.closest('.service-tile');
+        if (!tile) return;
+        modalSel.value = tile.dataset.servicePk;
+        modalVal.value = '';
+        updateModalPreview();
+        closeModal(serviceModal);
         openModal('#line-modal');
+    });
+
+    document.getElementById('modal-back-service').addEventListener('click', () => {
+        closeModal(lineModal);
+        openModal('#service-modal');
+    });
+
+    document.getElementById('modal-clear-value').addEventListener('click', () => {
+        modalVal.value = '';
+        updateModalPreview();
+        if (!isTouchDevice) modalVal.focus();
+    });
+
+    function keypadInput(key) {
+        const isPiece = unitFor(modalSel.value) === 'piece';
+        let val = modalVal.value || '';
+        if (key === 'back') {
+            val = val.slice(0, -1);
+        } else if (key === '.') {
+            if (isPiece || val.includes('.')) return;
+            val = val ? val + '.' : '0.';
+        } else {
+            if (val === '0') val = key;
+            else if (val.length < 8) val += key;
+        }
+        modalVal.value = val;
+        updateModalPreview();
+    }
+
+    keypad.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-key]');
+        if (!btn) return;
+        keypadInput(btn.dataset.key);
+    });
+
+    document.addEventListener('keydown', e => {
+        if (!isTouchDevice || lineModal.classList.contains('hidden')) return;
+        if (e.key >= '0' && e.key <= '9') { e.preventDefault(); keypadInput(e.key); }
+        else if (e.key === '.') { e.preventDefault(); keypadInput('.'); }
+        else if (e.key === 'Backspace') { e.preventDefault(); keypadInput('back'); }
+        else if (e.key === 'Enter') { e.preventDefault(); document.getElementById('modal-add-line').click(); }
     });
 
     document.getElementById('modal-add-line').addEventListener('click', () => {
@@ -433,7 +531,7 @@
         form.appendChild(hv);
         renderLine(id, info);
         recomputeTotal();
-        closeModal(document.getElementById('line-modal'));
+        closeModal(lineModal);
         modalVal.value = '';
         updateModalPreview();
     });

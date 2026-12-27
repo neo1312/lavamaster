@@ -38,7 +38,7 @@ function openModal(id) {
     el.setAttribute('aria-hidden', 'false');
     positionTouchOverlays();
     const firstInput = el.querySelector('input[name="name"], input[type="text"]');
-    if (firstInput) firstInput.focus();
+    if (firstInput && !firstInput.readOnly) firstInput.focus();
 }
 
 function closeModal(el) {
