@@ -144,13 +144,30 @@ def ticket_config(cfg=None):
     }
 
 
+def paid_total(data):
+    """Suma de los pagos registrados en el ticket."""
+    total = 0.0
+    for p in data.get('payments', []):
+        try:
+            total += float(p.get('amount', 0) or 0)
+        except (TypeError, ValueError):
+            continue
+    return total
+
+
+def should_open_drawer(data):
+    """Solo abrir el cajón si el ticket tiene dinero (pagos > 0)."""
+    return paid_total(data) > 0
+
+
 def build_ticket_bytes(data, cfg=None):
     """Return the full ESC/POS byte stream for a ticket (base64-ready)."""
     conf = ticket_config(cfg)
     text = format_ticket(data, **conf)
+    kick = DRAWER_KICK if should_open_drawer(data) else b''
     return (
         INIT + ALIGN_LEFT + text.encode('cp437', errors='replace')
-        + b'\n\n\n' + DRAWER_KICK + CUT
+        + b'\n\n\n' + kick + CUT
     )
 
 

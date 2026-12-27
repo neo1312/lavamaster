@@ -226,9 +226,26 @@ def _print_raw_lp(raw, printer_name):
         raise RuntimeError(result.stderr.strip() or "lp failed")
 
 
-def print_ticket_text(text, printer_name):
+def paid_total(data):
+    total = 0.0
+    for p in data.get("payments", []):
+        try:
+            total += float(p.get("amount", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+    return total
+
+
+def should_open_drawer(data):
+    return paid_total(data) > 0
+
+
+def print_ticket_text(text, printer_name, open_drawer=True):
     raw = INIT + ALIGN_LEFT + text.encode("cp437", errors="replace")
-    raw += b"\n\n\n" + DRAWER_KICK + CUT
+    raw += b"\n\n\n"
+    if open_drawer:
+        raw += DRAWER_KICK
+    raw += CUT
     print_raw(raw, printer_name)
 
 
@@ -278,7 +295,7 @@ def process_once(cfg):
                 cfg["address"], cfg["sucursal_id"],
             )
             print("Imprimiendo {} (orden #{})...".format(job["job_id"], job["order_id"]))
-            print_ticket_text(text, printer)
+            print_ticket_text(text, printer, should_open_drawer(data))
             ack(server, job["job_id"], token)
             print("Impreso: {} OK".format(job["job_id"]))
             printed += 1

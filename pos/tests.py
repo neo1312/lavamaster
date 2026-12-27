@@ -525,8 +525,9 @@ class TabletPrintQueueTests(TestCase):
         self.assertEqual(pending[0]['job_id'], job_id)
         raw = base64.b64decode(pending[0]['data_b64'])
         self.assertTrue(raw.startswith(b'\x1b\x40'))
-        # Cash drawer kick (ESC p 0 25 250) before the cut
-        self.assertTrue(raw.endswith(b'\x1b\x70\x00\x19\xfa\x1d\x56\x00'))
+        # Sin pagos: no abre el cajón
+        self.assertNotIn(b'\x1b\x70\x00\x19\xfa', raw)
+        self.assertTrue(raw.endswith(b'\x1d\x56\x00'))
         text = raw.decode('cp437')
         self.assertIn('LAVAMASTER TEST', text)
         self.assertIn('Calle 1 #23', text)
@@ -538,6 +539,21 @@ class TabletPrintQueueTests(TestCase):
             self.client.get('/pos/print-jobs/pending/', **self._headers()).json(),
             [],
         )
+
+    def test_drawer_opens_only_with_payments(self):
+        import base64
+        from decimal import Decimal
+        from orders.models import Payment
+        from pos.models import PrinterConfig
+        self.cfg.target = PrinterConfig.TARGET_TABLET
+        self.cfg.save()
+        Payment.objects.create(order=self.order, amount=Decimal('10.00'), method='cash')
+        self._queue()
+        pending = self.client.get(
+            '/pos/print-jobs/pending/', **self._headers()
+        ).json()
+        raw = base64.b64decode(pending[0]['data_b64'])
+        self.assertTrue(raw.endswith(b'\x1b\x70\x00\x19\xfa\x1d\x56\x00'))
 
     def test_tablet_token_required(self):
         self.assertEqual(self.client.get('/pos/print-jobs/pending/').status_code, 401)
