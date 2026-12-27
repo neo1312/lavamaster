@@ -30,6 +30,15 @@ from orders.models import (
     ALLOWED_TRANSITIONS,
 )
 from pos import printing
+from pos.device import (
+    DEVICE_TABLET,
+    VALID_DEVICES,
+    effective_device_mode,
+    get_device_mode,
+    require_device,
+    set_device_cookie,
+    suggest_device,
+)
 from pos.models import PrinterConfig
 from pricing.models import Promo, ServiceCategory, ServiceType
 
@@ -162,6 +171,7 @@ def _build_service_options():
 
 
 @login_required
+@require_device
 @require_http_methods(['GET', 'POST'])
 def pos_home(request):
     if request.method == 'POST':
@@ -267,11 +277,36 @@ def pos_home(request):
         'promos': Promo.valid_queryset(),
         'default_delivery_date': default_delivery_date().isoformat(),
         'today_iso': timezone.localdate().isoformat(),
+        'device_mode': effective_device_mode(request),
         'active_page': 'pos',
     })
 
 
 @login_required
+@require_http_methods(['GET', 'POST'])
+def pos_device_setup(request):
+    """Selector por dispositivo: Tablet (touch + cola tablet) o PC (escritorio + poller)."""
+    next_url = request.POST.get('next') or request.GET.get('next') or ''
+    if not next_url.startswith('/') or next_url.startswith('//'):
+        next_url = ''
+    if request.method == 'POST':
+        mode = request.POST.get('mode', '')
+        if mode not in VALID_DEVICES:
+            messages.error(request, 'Selecciona Tablet o PC.')
+            return redirect('pos_device_setup')
+        response = redirect(next_url or 'pos_home')
+        return set_device_cookie(response, mode)
+    return render(request, 'pos/device_setup.html', {
+        'next': next_url,
+        'suggested': suggest_device(request),
+        'current_mode': get_device_mode(request),
+        'printer_config': PrinterConfig.current(),
+        'active_page': 'pos',
+    })
+
+
+@login_required
+@require_device
 @require_http_methods(['GET'])
 def orders_list(request):
     valid_statuses = dict(Order.Status.choices)
@@ -333,11 +368,13 @@ def orders_list(request):
         'customers': Customer.objects.order_by('name'),
         'urgency': urgency,
         'sucursal_id': printing.sucursal_id(),
+        'device_mode': effective_device_mode(request),
         'active_page': 'orders',
     })
 
 
 @login_required
+@require_device
 @require_http_methods(['GET', 'POST'])
 def pos_order_detail(request, pk):
     order = get_object_or_404(
@@ -415,6 +452,7 @@ def pos_order_detail(request, pk):
         'timeline': timeline,
         'promos': Promo.valid_queryset(),
         'sucursal_id': printing.sucursal_id(),
+        'device_mode': effective_device_mode(request),
         'active_page': 'pos',
     })
 
@@ -489,6 +527,14 @@ def _print_target():
     return cfg.target if cfg else PrintJob.TARGET_PC
 
 
+def _request_print_target(request):
+    """Destino de impresión según el modo del dispositivo (cookie)."""
+    mode = get_device_mode(request)
+    if mode in (PrintJob.TARGET_PC, PrintJob.TARGET_TABLET):
+        return mode
+    return _print_target()
+
+
 @login_required
 @csrf_exempt
 @require_http_methods(['POST'])
@@ -506,7 +552,7 @@ def print_queue(request):
     except ValueError:
         return JsonResponse({'error': 'number inválido'}, status=400)
     order = get_object_or_404(Order, number=number)
-    job = PrintJob.new_job(order, target=_print_target())
+    job = PrintJob.new_job(order, target=_request_print_target(request))
     return JsonResponse({'success': True, 'job_id': job.job_id})
 
 

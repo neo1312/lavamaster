@@ -8,18 +8,18 @@
 
 {% if wizard_step == 1 %}
 <div class="card">
-    <h2>🖨️ Configurar impresora térmica</h2>
-    <p class="muted">Primera configuración: elige dónde se conectará la impresora. Después se generará la configuración para ese equipo.</p>
+    <h2>🖨️ Configurar impresora térmica y POS</h2>
+    <p class="muted">Primera configuración: elige cómo se usará <strong>este dispositivo</strong>. Con eso se configura la impresora y la interfaz del POS (touch para tablet, escritorio para PC) en este equipo.</p>
     <form method="post">
         {% csrf_token %}
         <input type="hidden" name="action" value="printer_wizard_target">
         <label style="display:flex;gap:.6rem;align-items:center;margin-top:.8rem">
             <input type="radio" name="target" value="pc" checked>
-            <span><strong>💻 PC (Windows / Linux)</strong> — el poller local imprime en la impresora de la computadora.</span>
+            <span><strong>💻 PC (Escritorio)</strong> — interfaz normal con teclado/mouse; el poller local imprime en la impresora de la computadora.</span>
         </label>
         <label style="display:flex;gap:.6rem;align-items:center;margin-top:.4rem">
             <input type="radio" name="target" value="tablet">
-            <span><strong>📱 Tablet Android</strong> — la app de la tablet imprime por Bluetooth.</span>
+            <span><strong>📱 Tablet Android (Touch)</strong> — interfaz touch de pantalla grande; la app de la tablet imprime por Bluetooth.</span>
         </label>
         <div style="margin-top:1.2rem">
             <button type="submit" class="btn btn-primary">Continuar →</button>
@@ -89,6 +89,7 @@
                 <tr><td>Token</td><td><code>{{ printer_config.token }}</code></td></tr>
                 <tr><td>Sucursal</td><td>{{ printer_config.sucursal_id }} (automática)</td></tr>
                 <tr><td>Destino</td><td>{{ printer_config.get_target_display }}</td></tr>
+                <tr><td>Este dispositivo</td><td>{% if device_mode == 'tablet' %}📱 Tablet (Touch){% else %}💻 PC (Escritorio){% endif %} · <a href="{% url 'pos_device_setup' %}?next={% url 'erp_settings' %}">cambiar</a></td></tr>
             </table>
             {% if printer_config.target == 'tablet' %}
                 <p style="margin-top:.8rem">

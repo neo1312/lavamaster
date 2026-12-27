@@ -350,6 +350,7 @@ APK_PATH = Path(settings.BASE_DIR) / 'static' / 'apk' / 'lavamaster-impresora.ap
 
 
 def _settings_context(request, wizard_step=0, wizard_target=''):
+    from pos.device import effective_device_mode
     from pos.models import PrinterConfig
     threshold_rows = {
         s.key: s for s in SystemSetting.objects.filter(key__in=DELIVERY_SETTINGS_KEYS)
@@ -364,6 +365,7 @@ def _settings_context(request, wizard_step=0, wizard_target=''):
         'wizard_target': wizard_target,
         'printer_ready': request.GET.get('printer') == 'ready',
         'server_url': f'{request.scheme}://{request.get_host()}',
+        'device_mode': effective_device_mode(request),
         'apk_available': APK_PATH.exists(),
         'wizard_defaults': {
             'store_name': PrinterConfig.DEFAULT_STORE_NAME,
@@ -416,7 +418,9 @@ def settings_page(request):
                 promo_message=request.POST.get('promo_message', '').strip(),
             )
             messages.success(request, 'Impresora configurada ✅')
-            return redirect(f"{reverse('erp_settings')}?printer=ready")
+            response = redirect(f"{reverse('erp_settings')}?printer=ready")
+            from pos.device import set_device_cookie
+            return set_device_cookie(response, target)
 
         if action == 'printer_update':
             if not cfg:

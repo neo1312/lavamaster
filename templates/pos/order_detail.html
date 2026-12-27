@@ -1,10 +1,12 @@
 {% extends 'base.html' %}
 {% load l10n %}
 {% block title %}Orden SUC {{ sucursal_id }} · {{ order.ticket_number }} — Lavamaster{% endblock %}
+{% block body_class %}{% if device_mode == 'tablet' %}touch-mode{% endif %}{% endblock %}
 {% block content %}
 <div class="page-head">
     <h1>Orden SUC {{ sucursal_id }} · {{ order.ticket_number }}</h1>
     <div>
+        <a href="{% url 'pos_device_setup' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-ghost btn-sm">{% if device_mode == 'tablet' %}📱 Tablet{% else %}💻 PC{% endif %} · cambiar</a>
         <a href="{% url 'pos_home' %}" class="btn btn-ghost">← POS</a>
         <button type="button" id="print-thermal" class="btn btn-primary" data-ticket-number="{{ order.number|unlocalize }}">🖨️ Imprimir ticket</button>
     </div>

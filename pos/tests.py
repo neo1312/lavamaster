@@ -540,6 +540,12 @@ class TabletPrintQueueTests(TestCase):
             [],
         )
 
+    def test_queue_target_follows_device_cookie(self):
+        from orders.models import PrintJob
+        self.client.cookies['lm_device'] = 'tablet'
+        job = PrintJob.objects.get(job_id=self._queue().json()['job_id'])
+        self.assertEqual(job.target, 'tablet')
+
     def test_drawer_opens_only_with_payments(self):
         import base64
         from decimal import Decimal
@@ -636,6 +642,7 @@ class TabletPrintQueueTests(TestCase):
         self.assertTrue(any(n.endswith('poller.py') for n in names))
 
     def test_ticket_pages_show_sucursal(self):
+        self.client.cookies['lm_device'] = 'pc'
         detail = self.client.get('/pos/orders/%d/' % self.order.pk)
         self.assertContains(detail, 'SUC 1 · 000001')
         ticket = self.client.get('/pos/orders/%d/ticket/' % self.order.pk)
@@ -671,3 +678,84 @@ class TabletPrintQueueTests(TestCase):
         )
         self.assertEqual(server_text, poller_text)
         self.assertIn('TICKET SUC 1 · 000001', server_text)
+
+
+class DeviceModeTests(TestCase):
+    def setUp(self):
+        from pos.models import PrinterConfig
+        self.admin = User.objects.create_superuser(
+            'admin', 'admin@test.local', 'pass', role=User.Role.ADMIN
+        )
+        self.client.force_login(self.admin)
+        self.cfg = PrinterConfig.objects.create(
+            target=PrinterConfig.TARGET_PC, store_name='LAVAMASTER TEST',
+        )
+
+    def test_pos_redirects_to_picker_without_cookie(self):
+        response = self.client.get('/pos/')
+        self.assertRedirects(response, '/pos/device/?next=/pos/')
+        response = self.client.get('/pos/orders/')
+        self.assertRedirects(response, '/pos/device/?next=/pos/orders/')
+
+    def test_picker_page_shows_options(self):
+        response = self.client.get('/pos/device/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Configurar este dispositivo')
+        self.assertContains(response, 'Tablet (Touch)')
+        self.assertContains(response, 'PC (Escritorio)')
+
+    def test_picker_sets_cookie_and_touch_mode(self):
+        response = self.client.post('/pos/device/', {
+            'mode': 'tablet', 'next': '/pos/orders/',
+        })
+        self.assertRedirects(response, '/pos/orders/')
+        self.assertEqual(self.client.cookies['lm_device'].value, 'tablet')
+        home = self.client.get('/pos/')
+        self.assertEqual(home.status_code, 200)
+        self.assertContains(home, 'touch-mode')
+        orders = self.client.get('/pos/orders/')
+        self.assertContains(orders, 'touch-mode')
+
+    def test_pc_mode_has_no_touch_class(self):
+        self.client.cookies['lm_device'] = 'pc'
+        response = self.client.get('/pos/')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'touch-mode')
+
+    def test_touch_mode_order_detail(self):
+        self.client.cookies['lm_device'] = 'tablet'
+        cat = ServiceCategory.objects.create(name='Lavado', emoji='🧺')
+        st = ServiceType.objects.create(
+            name='Lavado', category=cat, unit='kg',
+            min_weight_kg='0.50', max_weight_kg='5.00', rate_per_kg='25.00',
+        )
+        self.client.post('/pos/', {
+            'customer_name': 'Cliente Touch',
+            'service_type': [str(st.pk)],
+            'weight': ['2'],
+            'payment_amount': '0.00',
+            'payment_method': 'cash',
+        })
+        from orders.models import Order
+        order = Order.objects.latest('id')
+        detail = self.client.get('/pos/orders/%d/' % order.pk)
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, 'touch-mode')
+
+    def test_picker_rejects_bad_next(self):
+        response = self.client.post('/pos/device/', {
+            'mode': 'tablet', 'next': '//evil.example/',
+        })
+        self.assertRedirects(response, '/pos/')
+        self.assertEqual(self.client.cookies['lm_device'].value, 'tablet')
+
+    def test_picker_rejects_invalid_mode(self):
+        response = self.client.post('/pos/device/', {'mode': 'toaster'})
+        self.assertRedirects(response, '/pos/device/')
+        self.assertNotIn('lm_device', self.client.cookies)
+
+    def test_picker_suggests_tablet_for_android_ua(self):
+        response = self.client.get(
+            '/pos/device/', HTTP_USER_AGENT='Mozilla/5.0 (Linux; Android 10) Mobile',
+        )
+        self.assertContains(response, 'suggested" data-device="tablet"', html=False)

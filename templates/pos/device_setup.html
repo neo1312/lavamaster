@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}Configurar dispositivo — Lavamaster{% endblock %}
+{% block content %}
+<div class="page-head">
+    <h1>📲 Configurar este dispositivo</h1>
+    <a href="{% url 'home' %}" class="btn btn-ghost">← Inicio</a>
+</div>
+
+<div class="card device-setup">
+    <p class="muted">Elige cómo se usará <strong>este dispositivo</strong>. Se guarda solo aquí: puedes tener una tablet en el mostrador y una PC en la oficina usando el mismo servidor.</p>
+    <form method="post" id="device-picker">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="device-choices">
+            <button type="submit" name="mode" value="tablet" class="device-choice {% if suggested == 'tablet' %}suggested{% endif %}" data-device="tablet">
+                <span class="device-emoji">📱</span>
+                <strong>Tablet (Touch)</strong>
+                <span class="muted">Pantalla de 10" con controles grandes. Imprime con la app de la tablet por Bluetooth.</span>
+            </button>
+            <button type="submit" name="mode" value="pc" class="device-choice {% if suggested == 'pc' %}suggested{% endif %}" data-device="pc">
+                <span class="device-emoji">💻</span>
+                <strong>PC (Escritorio)</strong>
+                <span class="muted">Interfaz normal para mouse y teclado. Imprime con el poller de Windows / Linux.</span>
+            </button>
+        </div>
+        {% if current_mode %}
+        <p class="muted" style="margin-top:1rem">Este dispositivo está configurado como <strong>{% if current_mode == 'tablet' %}Tablet{% else %}PC{% endif %}</strong>. Elige otra opción si quieres cambiarlo.</p>
+        {% endif %}
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const picker = document.getElementById('device-picker');
+    if (!picker) return;
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    picker.querySelectorAll('.device-choice').forEach(btn => {
+        btn.classList.toggle('suggested',
+            btn.dataset.device === (coarse ? 'tablet' : 'pc'));
+    });
+})();
+</script>
+{% endblock %}

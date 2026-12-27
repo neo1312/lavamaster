@@ -1,9 +1,11 @@
 {% extends 'base.html' %}
 {% block title %}POS — Lavamaster{% endblock %}
+{% block body_class %}{% if device_mode == 'tablet' %}touch-mode{% endif %}{% endblock %}
 {% block content %}
 <div class="page-head">
     <h1>🛒 POS — Recibir órdenes</h1>
     <div>
+        <a href="{% url 'pos_device_setup' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-ghost btn-sm">{% if device_mode == 'tablet' %}📱 Tablet{% else %}💻 PC{% endif %} · cambiar</a>
         <a href="{% url 'pos_orders_list' %}" class="btn btn-ghost">📋 Órdenes</a>
         <span class="pill small">Pago inicial por defecto: $0 · Efectivo</span>
     </div>
@@ -16,6 +18,8 @@
         </div>
         <form method="post" id="order-form">
             {% csrf_token %}
+            <div class="pos-form-grid">
+            <div class="pos-form-col">
                 <label>Cliente</label>
                 <select name="customer_id" id="customer-select">
                     <option value="">— Cliente existente —</option>
@@ -48,13 +52,17 @@
                     </div>
                 </div>
                 <div class="muted" id="delivery-day-hint" style="margin-top:.2rem"></div>
+            </div>
 
+            <div class="pos-form-col">
                 <label>Servicios / prendas</label>
                 <div id="lines-list"></div>
                 <div style="margin:.6rem 0">
                     <button type="button" class="btn btn-ghost btn-sm" id="add-line-btn">➕ Agregar prenda / servicio</button>
                 </div>
+            </div>
 
+            <div class="pos-form-col pos-span">
                 <div class="row" style="align-items:center;margin-top:.5rem">
                     <div style="flex:1">
                         <div class="section-title">Total en vivo</div>
@@ -84,6 +92,8 @@
                 <div style="margin-top:1rem">
                     <button type="submit" class="btn btn-success btn-lg btn-block">Registrar orden 🚀</button>
                 </div>
+            </div>
+            </div>
             </form>
         </div>
     </div>

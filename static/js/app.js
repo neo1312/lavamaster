@@ -61,4 +61,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 .forEach(closeModal);
         }
     });
+
+    // En modo touch (tablet), al enfocar un campo con el teclado en pantalla
+    // abierto, súbelo a la vista para que el teclado no lo tape.
+    document.addEventListener('focusin', e => {
+        if (!document.body.classList.contains('touch-mode')) return;
+        const el = e.target;
+        if (!el.matches || !el.matches('input, select, textarea')) return;
+        setTimeout(() => {
+            el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }, 300);
+    });
 });
