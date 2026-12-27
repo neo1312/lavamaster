@@ -10,6 +10,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
             if (Prefs(context).autoStart) {
                 PrintService.start(context)
+                PrintService.scheduleWatchdog(context)
             }
         }
     }

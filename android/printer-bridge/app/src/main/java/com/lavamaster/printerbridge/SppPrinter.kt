@@ -27,10 +27,29 @@ class SppPrinter(private val mac: String) {
         if (!adapter.isEnabled) throw IllegalStateException("Bluetooth apagado")
         val device = adapter.getRemoteDevice(mac)
         adapter.cancelDiscovery()
-        val s = device.createRfcommSocketToServiceRecord(SPP_UUID)
-        s.connect()
-        socket = s
-        out = s.outputStream
+        var lastError: Exception? = null
+        // Intenta con socket seguro y luego inseguro (algunas térmicas genéricas fallan con el seguro)
+        for (attempt in 0..1) {
+            try {
+                val s = if (attempt == 0) device.createRfcommSocketToServiceRecord(SPP_UUID)
+                        else device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
+                try {
+                    s.connect()
+                } catch (e: Exception) {
+                    try { s.close() } catch (_: Exception) {}
+                    lastError = e
+                    Thread.sleep(300)
+                    continue
+                }
+                socket = s
+                out = s.outputStream
+                return
+            } catch (e: Exception) {
+                lastError = e
+                try { Thread.sleep(300) } catch (_: InterruptedException) {}
+            }
+        }
+        throw lastError ?: IllegalStateException("No se pudo conectar la impresora")
     }
 
     fun isConnected(): Boolean = socket?.isConnected == true

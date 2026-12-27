@@ -1,5 +1,6 @@
 package com.lavamaster.printerbridge
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import kotlin.concurrent.thread
@@ -31,14 +33,58 @@ class PrintService : Service() {
         @Volatile
         var lastStatus: String = "Iniciando..."
 
+        @Volatile
+        var lastLoopAt: Long = 0L
+            private set
+
+        @Volatile
+        private var stoppedByUser = false
+
         fun start(context: Context) {
+            stoppedByUser = false
             val i = Intent(context, PrintService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i)
             else context.startService(i)
         }
 
         fun stop(context: Context) {
+            stoppedByUser = true
             context.stopService(Intent(context, PrintService::class.java))
+        }
+
+        fun restart(context: Context) {
+            stoppedByUser = false
+            context.stopService(Intent(context, PrintService::class.java))
+            start(context)
+        }
+
+        private fun watchdogPendingIntent(context: Context): PendingIntent {
+            val i = Intent(context, WatchdogReceiver::class.java)
+            return PendingIntent.getBroadcast(
+                context, 2001, i,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        /** Alarma periódica (10 min) que revive el servicio si el sistema lo mató. */
+        fun scheduleWatchdog(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            am.setInexactRepeating(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + 60_000L,
+                10 * 60_000L,
+                watchdogPendingIntent(context)
+            )
+        }
+
+        /** Reintento único tras quitar la app de recientes o si el servicio muere. */
+        fun scheduleRestart(context: Context, delayMs: Long = 1500L) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            am.set(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + delayMs,
+                watchdogPendingIntent(context)
+            )
         }
     }
 
@@ -52,18 +98,25 @@ class PrintService : Service() {
         prefs = Prefs(this)
         createChannel()
         startForeground(NOTIF_ID, buildNotification("Iniciando..."))
+        scheduleWatchdog(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!running) {
+            alive = true
             running = true
             thread(name = "print-loop") { loop() }
         }
+        scheduleWatchdog(this)
         return START_STICKY
     }
 
+    private fun configured(): Boolean =
+        prefs.baseUrl.isNotBlank() && prefs.printerMac.isNotBlank()
+
     private fun loop() {
         while (alive) {
+            lastLoopAt = SystemClock.elapsedRealtime()
             val baseUrl = prefs.baseUrl
             val mac = prefs.printerMac
             if (baseUrl.isBlank() || mac.isBlank()) {
@@ -90,9 +143,19 @@ class PrintService : Service() {
                                 lastStatus = "Impreso job #$id"
                                 Log.i(TAG, "Printed job $id")
                             } catch (e: Exception) {
-                                api.fail(id, e.message ?: "print error", true)
-                                lastStatus = "Fallo job #$id"
-                                Log.e(TAG, "Failed job $id", e)
+                                // Reintenta una vez reconectando el Bluetooth
+                                try {
+                                    printer.close()
+                                    printer.connect()
+                                    printer.write(bytes)
+                                    api.ack(id)
+                                    lastStatus = "Impreso job #$id (reconectado)"
+                                    Log.i(TAG, "Printed job $id after reconnect")
+                                } catch (e2: Exception) {
+                                    api.fail(id, e2.message ?: "print error", true)
+                                    lastStatus = "Fallo job #$id: ${e2.message ?: "error"}"
+                                    Log.e(TAG, "Failed job $id", e2)
+                                }
                             }
                         }
                     } finally {
@@ -154,9 +217,20 @@ class PrintService : Service() {
         nm.notify(NOTIF_ID, buildNotification(lastStatus))
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Si cierran la app desde "recientes", el servicio sigue vivo y se re-agenda solo.
+        if (::prefs.isInitialized && !stoppedByUser && prefs.autoStart && configured()) {
+            scheduleRestart(this, 1500L)
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         alive = false
         running = false
+        if (::prefs.isInitialized && !stoppedByUser && prefs.autoStart && configured()) {
+            scheduleRestart(this, 3000L)
+        }
         super.onDestroy()
     }
 

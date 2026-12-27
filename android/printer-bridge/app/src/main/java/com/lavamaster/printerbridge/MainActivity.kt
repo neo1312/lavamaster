@@ -5,8 +5,13 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -130,6 +135,30 @@ class MainActivity : Activity() {
         row.addView(startBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(stopBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(row)
+
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+            val battBtn = Button(this).apply {
+                text = "Quitar ahorro de batería (recomendado)"
+                setOnClickListener {
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (e: Exception) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Abre Ajustes → Batería → sin restricciones",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+            col.addView(battBtn)
+        }
 
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val testBtn = Button(this).apply {

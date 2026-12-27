@@ -63,6 +63,19 @@ desde `/pos/docs/impresora/` (botón "Descargar Lavamaster Impresora").
 5. **Guardar** → **Probar conexión** → **Probar impresión**.
 6. **Iniciar** (y deja activado "Iniciar al encender la tablet").
 
+## Reconexión automática (v1.1)
+
+- El servicio es primer plano + `START_STICKY`; si Android lo mata o cierran la
+  app desde "recientes", se reagenda solo (alarma) y el **watchdog** lo revive
+  cada 10 minutos si no está corriendo o si lleva >3 min sin consultar la cola.
+- Al conectar Bluetooth reintenta con socket seguro y luego inseguro; si falla
+  la escritura, reconecta y reimprime una vez antes de reportar fallo (el
+  trabajo se reintenta solo en la cola).
+- En la app hay un botón **"Quitar ahorro de batería"** — acéptalo para que el
+  fabricante no mate el servicio en segundo plano.
+- Para que el arranque al encender funcione en Android 10+ dale permiso de
+  **Mostrar sobre otras apps** (Ajustes → Apps → Lavamaster Impresora).
+
 ## Notas
 
 - Android 12+: concede permisos de **Dispositivos cercanos** (Bluetooth) y
