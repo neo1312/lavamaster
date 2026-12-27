@@ -6,7 +6,6 @@
 <div class="page-head">
     <h1>📋 Órdenes</h1>
     <div>
-        <a href="{% url 'home' %}" class="btn btn-ghost btn-sm">🏠 Inicio</a>
         <a href="{% url 'pos_home' %}" class="btn btn-ghost">🛒 POS</a>
         <div class="chips" style="margin-top:0">
             <a class="chip {% if date_filter == 'today' %}active w-today{% endif %}" href="?status={{ status_filter }}&date=today&delivery={{ delivery_filter }}{% if customer_filter %}&customer={{ customer_filter }}{% endif %}">📅 Recibidas hoy</a>
