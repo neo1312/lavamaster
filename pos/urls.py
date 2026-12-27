@@ -11,6 +11,11 @@ urlpatterns = [
     path('print/pending/', views.print_pending, name='pos_print_pending'),
     path('print/ack/<str:job_id>/', views.print_ack, name='pos_print_ack'),
     path('print/ticket/<int:pk>/json/', views.print_ticket_json, name='pos_print_ticket_json'),
+    path('print-jobs/pending/', views.print_jobs_pending, name='pos_print_jobs_pending'),
+    path('print-jobs/ping/', views.print_jobs_ping, name='pos_print_jobs_ping'),
+    path('print-jobs/<str:job_id>/ack/', views.print_jobs_ack, name='pos_print_jobs_ack'),
+    path('print-jobs/<str:job_id>/fail/', views.print_jobs_fail, name='pos_print_jobs_fail'),
     path('docs/impresora/', views.pos_printer_docs, name='pos_printer_docs'),
     path('docs/impresora/descargar/', views.pos_printer_download, name='pos_printer_download'),
+    path('docs/impresora/apk/', views.pos_printer_apk, name='pos_printer_apk'),
 ]

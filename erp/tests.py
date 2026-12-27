@@ -186,3 +186,104 @@ class ErpPromosTests(TestCase):
             'action': 'delete', 'id': str(promo.pk),
         })
         self.assertFalse(Promo.objects.filter(pk=promo.pk).exists())
+
+
+class PrinterWizardTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            'admin', 'admin@test.local', 'pass', role=User.Role.ADMIN
+        )
+        self.cashier = User.objects.create_user(
+            'caja', password='pass', role=User.Role.CASHIER
+        )
+
+    def test_wizard_shown_when_no_config(self):
+        from pos.models import PrinterConfig
+        self.client.force_login(self.admin)
+        response = self.client.get('/erp/settings/')
+        self.assertContains(response, 'Configurar impresora térmica')
+        self.assertFalse(PrinterConfig.objects.exists())
+
+    def test_wizard_step_two_shows_auto_sucursal(self):
+        self.client.force_login(self.admin)
+        response = self.client.post('/erp/settings/', {
+            'action': 'printer_wizard_target', 'target': 'tablet',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'value="1"')
+        self.assertContains(response, 'value="tablet"')
+
+    def test_wizard_save_creates_tablet_config(self):
+        from pos.models import PrinterConfig
+        self.client.force_login(self.admin)
+        response = self.client.post('/erp/settings/', {
+            'action': 'printer_wizard_save',
+            'target': 'tablet',
+            'store_name': 'LAVAMASTER CENTRO',
+            'address': 'Av. Juarez 123',
+            'phone': '5551234567',
+            'service_line': 'Servicio a domicilio',
+            'promo_message': 'Promo',
+        })
+        self.assertRedirects(response, '/erp/settings/?printer=ready')
+        cfg = PrinterConfig.objects.get()
+        self.assertEqual(cfg.target, 'tablet')
+        self.assertEqual(cfg.sucursal_id, 1)
+        self.assertEqual(cfg.store_name, 'LAVAMASTER CENTRO')
+        self.assertEqual(cfg.address, 'Av. Juarez 123')
+        self.assertTrue(cfg.token)
+        page = self.client.get('/erp/settings/?printer=ready')
+        self.assertContains(page, 'Configuración lista')
+        self.assertContains(page, cfg.token)
+        self.assertContains(page, 'Lavamaster Impresora')
+
+    def test_wizard_save_pc_shows_zip(self):
+        from pos.models import PrinterConfig
+        self.client.force_login(self.admin)
+        self.client.post('/erp/settings/', {
+            'action': 'printer_wizard_save',
+            'target': 'pc',
+            'store_name': 'LAVA PC',
+        })
+        cfg = PrinterConfig.objects.get()
+        self.assertEqual(cfg.target, 'pc')
+        self.assertEqual(cfg.sucursal_id, 1)
+        page = self.client.get('/erp/settings/')
+        self.assertContains(page, 'impresor-ticket.zip')
+
+    def test_next_sucursal_increments(self):
+        from pos.models import PrinterConfig
+        first = PrinterConfig.objects.create(store_name='A', target='pc')
+        self.assertEqual(first.sucursal_id, 1)
+        self.assertEqual(PrinterConfig.next_sucursal_id(), 2)
+
+    def test_wizard_update_fields_keeps_locked(self):
+        from pos.models import PrinterConfig
+        cfg = PrinterConfig.objects.create(
+            store_name='Vieja', target='pc', address='Dir 1',
+        )
+        self.client.force_login(self.admin)
+        response = self.client.post('/erp/settings/', {
+            'action': 'printer_update',
+            'store_name': 'Nueva',
+            'address': 'Dir 2',
+            'phone': '5650000000',
+            'service_line': 'Linea',
+            'promo_message': 'Promo',
+            'target': 'tablet',
+        })
+        self.assertRedirects(response, '/erp/settings/')
+        cfg.refresh_from_db()
+        self.assertEqual(cfg.store_name, 'Nueva')
+        self.assertEqual(cfg.address, 'Dir 2')
+        self.assertEqual(cfg.target, 'pc')
+        self.assertEqual(cfg.sucursal_id, 1)
+
+    def test_cashier_blocked_from_wizard(self):
+        from pos.models import PrinterConfig
+        self.client.force_login(self.cashier)
+        response = self.client.post('/erp/settings/', {
+            'action': 'printer_wizard_save', 'target': 'pc',
+        })
+        self.assertRedirects(response, '/pos/')
+        self.assertFalse(PrinterConfig.objects.exists())

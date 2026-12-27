@@ -2,9 +2,134 @@
 {% block title %}Configuración — Lavamaster{% endblock %}
 {% block content %}
 <div class="page-head">
-    <h1>⚙️ Configuración de entrega</h1>
+    <h1>⚙️ Configuración</h1>
     <a href="{% url 'dashboard' %}" class="btn btn-ghost">← Dashboard</a>
 </div>
+
+{% if wizard_step == 1 %}
+<div class="card">
+    <h2>🖨️ Configurar impresora térmica</h2>
+    <p class="muted">Primera configuración: elige dónde se conectará la impresora. Después se generará la configuración para ese equipo.</p>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="printer_wizard_target">
+        <label style="display:flex;gap:.6rem;align-items:center;margin-top:.8rem">
+            <input type="radio" name="target" value="pc" checked>
+            <span><strong>💻 PC (Windows / Linux)</strong> — el poller local imprime en la impresora de la computadora.</span>
+        </label>
+        <label style="display:flex;gap:.6rem;align-items:center;margin-top:.4rem">
+            <input type="radio" name="target" value="tablet">
+            <span><strong>📱 Tablet Android</strong> — la app de la tablet imprime por Bluetooth.</span>
+        </label>
+        <div style="margin-top:1.2rem">
+            <button type="submit" class="btn btn-primary">Continuar →</button>
+        </div>
+    </form>
+</div>
+
+{% elif wizard_step == 2 %}
+<div class="card">
+    <h2>🖨️ Configurar impresora — {{ wizard_target|capfirst }}</h2>
+    <p class="muted">Estos datos salen en el ticket. La sucursal se asigna automáticamente.</p>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="printer_wizard_save">
+        <input type="hidden" name="target" value="{{ wizard_target }}">
+
+        <label>ID de sucursal (automático)</label>
+        <input type="text" value="{{ next_sucursal_id }}" disabled>
+
+        <label>Nombre del negocio</label>
+        <input type="text" name="store_name" value="{{ wizard_defaults.store_name }}" required>
+
+        <label>Dirección</label>
+        <input type="text" name="address" value="{{ wizard_defaults.address }}">
+
+        <label>Teléfono</label>
+        <input type="text" name="phone" value="{{ wizard_defaults.phone }}">
+
+        <label>Línea de servicios (footer)</label>
+        <input type="text" name="service_line" value="{{ wizard_defaults.service_line }}">
+
+        <label>Mensaje de promoción (footer)</label>
+        <input type="text" name="promo_message" value="{{ wizard_defaults.promo_message }}">
+
+        <div style="margin-top:1.2rem;display:flex;gap:.6rem">
+            <a href="{% url 'erp_settings' %}" class="btn btn-ghost">← Cambiar destino</a>
+            <button type="submit" class="btn btn-success">Guardar y generar configuración 🖨️</button>
+        </div>
+    </form>
+</div>
+
+{% endif %}
+
+{% if printer_config %}
+<div class="card" style="margin-bottom:1.2rem">
+    <h2>🖨️ Impresora térmica — SUC {{ printer_config.sucursal_id }} · {{ printer_config.store_name }}</h2>
+    <p>
+        <span class="pill small">{% if printer_config.target == 'tablet' %}📱 Tablet Android{% else %}💻 PC (Windows / Linux){% endif %}</span>
+    </p>
+
+    {% if printer_ready %}
+    <div class="card" style="background:#f0fdf4;margin-bottom:1rem">
+        <strong>✅ Configuración lista.</strong>
+        {% if printer_config.target == 'tablet' %}
+            <p>Instala la app <strong>Lavamaster Impresora</strong> en la tablet y escribe estos datos:</p>
+        {% else %}
+            <p>Descarga el instalador en la PC y descomprímelo; el <code>config.ini</code> ya viene lleno.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="grid-2">
+        <div>
+            <h3>Servidor y token</h3>
+            <table class="data">
+                <tr><td>Servidor</td><td><code>{{ server_url }}</code></td></tr>
+                <tr><td>Token</td><td><code>{{ printer_config.token }}</code></td></tr>
+                <tr><td>Sucursal</td><td>{{ printer_config.sucursal_id }} (automática)</td></tr>
+                <tr><td>Destino</td><td>{{ printer_config.get_target_display }}</td></tr>
+            </table>
+            {% if printer_config.target == 'tablet' %}
+                <p style="margin-top:.8rem">
+                    {% if apk_available %}
+                        <a class="btn btn-primary" href="{% url 'pos_printer_apk' %}">⬇️ Descargar Lavamaster Impresora (APK)</a>
+                    {% else %}
+                        <span class="muted">El APK todavía no está disponible en este servidor.</span>
+                    {% endif %}
+                    <a class="btn btn-ghost" href="{% url 'pos_printer_docs' %}">📖 Instrucciones</a>
+                </p>
+            {% else %}
+                <p style="margin-top:.8rem">
+                    <a class="btn btn-primary" href="{% url 'pos_printer_download' %}">⬇️ Descargar impresor-ticket.zip</a>
+                    <a class="btn btn-ghost" href="{% url 'pos_printer_docs' %}">📖 Instrucciones</a>
+                </p>
+            {% endif %}
+        </div>
+
+        <div>
+            <h3>Datos del ticket</h3>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="printer_update">
+                <label>Nombre del negocio</label>
+                <input type="text" name="store_name" value="{{ printer_config.store_name }}" required>
+                <label>Dirección</label>
+                <input type="text" name="address" value="{{ printer_config.address }}">
+                <label>Teléfono</label>
+                <input type="text" name="phone" value="{{ printer_config.phone }}">
+                <label>Línea de servicios (footer)</label>
+                <input type="text" name="service_line" value="{{ printer_config.service_line }}">
+                <label>Mensaje de promoción (footer)</label>
+                <input type="text" name="promo_message" value="{{ printer_config.promo_message }}">
+                <div style="margin-top:1rem">
+                    <button type="submit" class="btn btn-success">Guardar 🖨️</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <div class="grid-2">
     <div>
@@ -13,6 +138,7 @@
             <p class="muted">La lista de órdenes colorea cada pedido según los días que faltan para la entrega.</p>
             <form method="post">
                 {% csrf_token %}
+                <input type="hidden" name="action" value="delivery">
                 <label>🔴 Urgente (rojo) — días o menos para entregar</label>
                 <input type="number" name="delivery_urgent_days" value="{{ urgent_days }}" min="1" required>
                 <div class="muted" style="margin-top:.2rem">Los pedidos atrasados siempre se muestran en rojo.</div>

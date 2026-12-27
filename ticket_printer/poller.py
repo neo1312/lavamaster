@@ -43,6 +43,8 @@ import requests
 APP_NAME = "lavamaster"
 CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.ini")
 POLL_INTERVAL = 5
+INIT = b"\x1b\x40"
+ALIGN_LEFT = b"\x1b\x61\x00"
 CUT = b"\x1d\x56\x00"
 
 
@@ -58,6 +60,8 @@ def load_config():
         "server": section.get("server", "").rstrip("/"),
         "printer": section.get("printer", ""),
         "store_name": section.get("store_name", APP_NAME),
+        "sucursal_id": section.get("sucursal_id", "1"),
+        "address": section.get("address", ""),
         "phone": section.get("phone", "5658477700"),
         "service_line": section.get(
             "service_line", "Contamos con servicio a domicilio"
@@ -66,6 +70,7 @@ def load_config():
             "promo_message",
             "Promocion Junta 10 tickets y llevate 2 kg gratis o $30 pesos de descuento",
         ),
+        "token": section.get("token", ""),
     }
 
 
@@ -107,16 +112,26 @@ def _amount_line(label, money_str):
     return label + " " * pad + money_str
 
 
-def format_ticket(data, store_name, phone="", service_line="", promo_message=""):
+def sucursal_label(ticket_number, sucursal_id):
+    return "SUC {} \u00b7 {}".format(sucursal_id, ticket_number)
+
+
+def format_ticket(data, store_name, phone="", service_line="", promo_message="",
+                  address="", sucursal_id=1):
     w = 32
     lines = []
     store = clean_text(store_name)
     lines.append("")
     lines.append(store.center(w))
+    if address:
+        for part in textwrap.wrap(clean_text(address), w):
+            lines.append(part.center(w))
     if phone:
         lines.append("Tel: {}".format(clean_text(phone)).center(w))
     lines.append("-" * w)
-    lines.append("TICKET {}".format(data.get("ticket_number", "")))
+    lines.append("TICKET {}".format(
+        sucursal_label(data.get("ticket_number", ""), sucursal_id)
+    ))
     lines.append("Recibido: {}".format(_date_str(data.get("received_at", ""))))
     lines.append("Cliente: {}".format(clean_text(data.get("customer", ""))))
     cust_phone = data.get("phone")
@@ -211,47 +226,59 @@ def _print_raw_lp(raw, printer_name):
 
 
 def print_ticket_text(text, printer_name):
-    raw = text.encode("cp437", errors="replace")
+    raw = INIT + ALIGN_LEFT + text.encode("cp437", errors="replace")
     raw += b"\n\n\n" + CUT
     print_raw(raw, printer_name)
 
 
-def fetch_pending(server):
-    resp = requests.get(server + "/pos/print/pending/", timeout=15)
-    resp.raise_for_status()
-    return resp.json()
+def _headers(token):
+    return {"X-Print-Token": token} if token else {}
 
 
-def fetch_ticket(server, order_id):
+def fetch_pending(server, token=""):
     resp = requests.get(
-        server + "/pos/print/ticket/{}/json/".format(order_id), timeout=15
+        server + "/pos/print/pending/", headers=_headers(token), timeout=15
     )
     resp.raise_for_status()
     return resp.json()
 
 
-def ack(server, job_id):
-    requests.post(server + "/pos/print/ack/{}/".format(job_id), timeout=15)
+def fetch_ticket(server, order_id, token=""):
+    resp = requests.get(
+        server + "/pos/print/ticket/{}/json/".format(order_id),
+        headers=_headers(token), timeout=15,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def ack(server, job_id, token=""):
+    requests.post(
+        server + "/pos/print/ack/{}/".format(job_id),
+        headers=_headers(token), timeout=15,
+    )
 
 
 def process_once(cfg):
     server = cfg["server"]
     printer = cfg["printer"]
     store = cfg["store_name"]
-    jobs = fetch_pending(server)
+    token = cfg["token"]
+    jobs = fetch_pending(server, token)
     if not jobs:
         print("Sin trabajos pendientes.")
         return 0
     printed = 0
     for job in jobs:
         try:
-            data = fetch_ticket(server, job["order_id"])
+            data = fetch_ticket(server, job["order_id"], token)
             text = format_ticket(
-                data, store, cfg["phone"], cfg["service_line"], cfg["promo_message"]
+                data, store, cfg["phone"], cfg["service_line"], cfg["promo_message"],
+                cfg["address"], cfg["sucursal_id"],
             )
             print("Imprimiendo {} (orden #{})...".format(job["job_id"], job["order_id"]))
             print_ticket_text(text, printer)
-            ack(server, job["job_id"])
+            ack(server, job["job_id"], token)
             print("Impreso: {} OK".format(job["job_id"]))
             printed += 1
         except Exception as e:  # noqa: BLE001

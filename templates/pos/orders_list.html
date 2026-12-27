@@ -57,7 +57,7 @@
             <tbody>
                 {% for o in orders %}
                     <tr class="clickable {% if urgency|get_item:o.pk %}urgency-{{ urgency|get_item:o.pk }}{% endif %}" onclick="location.href='{% url 'pos_order_detail' o.pk %}'">
-                        <td><strong>{{ o.ticket_number }}</strong></td>
+                        <td><strong>{% if sucursal_id %}SUC {{ sucursal_id }} · {% endif %}{{ o.ticket_number }}</strong></td>
                         <td>{{ o.customer.name }}</td>
                         <td>{{ o.received_at|date:'d/m H:i' }}</td>
                         <td class="right money">{{ o.total_weight_kg }}</td>

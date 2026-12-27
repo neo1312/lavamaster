@@ -123,6 +123,20 @@ class PosPrinterDocsTests(TestCase):
         self.client.logout()
         self.assertEqual(self.client.get('/pos/docs/impresora/').status_code, 302)
 
+    def test_docs_page_has_tablet_section(self):
+        response = self.client.get('/pos/docs/impresora/')
+        self.assertContains(response, 'Lavamaster Impresora')
+        self.assertContains(response, 'Tablet Android')
+
+    def test_apk_download_served(self):
+        response = self.client.get('/pos/docs/impresora/apk/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response['Content-Type'],
+            'application/vnd.android.package-archive',
+        )
+        self.assertGreater(len(response.content), 1000)
+
     def test_download_zip_contains_package_and_prefills_server(self):
         import zipfile
         from io import BytesIO
@@ -139,10 +153,12 @@ class PosPrinterDocsTests(TestCase):
             for expected in ('poller.py', 'setup.bat', 'requirements.txt', 'README.md'):
                 self.assertIn(f'impresor-ticket/{expected}', names)
             self.assertIn('impresor-ticket/config.ini.example', names)
-            self.assertNotIn('impresor-ticket/config.ini', names)
+            self.assertIn('impresor-ticket/config.ini', names)
 
             example = zf.read('impresor-ticket/config.ini.example').decode()
+            config = zf.read('impresor-ticket/config.ini').decode()
         self.assertIn('server = http://testserver', example)
+        self.assertIn('server = http://testserver', config)
 
     def test_download_requires_login(self):
         self.client.logout()
@@ -437,3 +453,203 @@ class PosDeliveryFlowTests(TestCase):
         self.assertEqual(data['discount_amount'], 5.0)
         self.assertEqual(data['total'], 45.0)
         self.assertEqual(data['balance_due'], 45.0)
+
+
+class TabletPrintQueueTests(TestCase):
+    def setUp(self):
+        from pos.models import PrinterConfig
+        self.admin = User.objects.create_superuser(
+            'admin', 'admin@test.local', 'pass', role=User.Role.ADMIN
+        )
+        self.client.force_login(self.admin)
+        self.cfg = PrinterConfig.objects.create(
+            target=PrinterConfig.TARGET_PC,
+            store_name='LAVAMASTER TEST',
+            address='Calle 1 #23',
+            phone='5658477700',
+            service_line='Servicio a domicilio',
+            promo_message='Promo 10',
+        )
+        self.cat = ServiceCategory.objects.create(name='Lavado general', emoji='🧺')
+        self.t1 = ServiceType.objects.create(
+            name='Lavado general', category=self.cat, unit='kg',
+            min_weight_kg='0.50', max_weight_kg='5.00', rate_per_kg='25.00',
+        )
+        self.client.post('/pos/', {
+            'customer_name': 'María López',
+            'service_type': [str(self.t1.pk)],
+            'weight': ['2'],
+            'payment_amount': '0.00',
+            'payment_method': 'cash',
+        })
+        from orders.models import Order
+        self.order = Order.objects.latest('id')
+
+    def _queue(self):
+        return self.client.post(
+            '/pos/print/queue/',
+            data='{"number": "%d"}' % self.order.number,
+            content_type='application/json',
+        )
+
+    def _headers(self):
+        return {'HTTP_X_PRINT_TOKEN': self.cfg.token}
+
+    def test_queue_uses_pc_target_by_default(self):
+        from orders.models import PrintJob
+        job = PrintJob.objects.get(job_id=self._queue().json()['job_id'])
+        self.assertEqual(job.target, 'pc')
+        self.assertEqual(
+            self.client.get('/pos/print-jobs/pending/', **self._headers()).json(),
+            [],
+        )
+        self.assertEqual(
+            len(self.client.get('/pos/print/pending/', **self._headers()).json()),
+            1,
+        )
+
+    def test_tablet_target_and_escpos_bytes(self):
+        import base64
+        from orders.models import PrintJob
+        from pos.models import PrinterConfig
+        self.cfg.target = PrinterConfig.TARGET_TABLET
+        self.cfg.save()
+        job_id = self._queue().json()['job_id']
+        self.assertEqual(
+            self.client.get('/pos/print/pending/', **self._headers()).json(), [],
+        )
+        pending = self.client.get(
+            '/pos/print-jobs/pending/', **self._headers()
+        ).json()
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]['job_id'], job_id)
+        raw = base64.b64decode(pending[0]['data_b64'])
+        self.assertTrue(raw.startswith(b'\x1b\x40'))
+        text = raw.decode('cp437')
+        self.assertIn('LAVAMASTER TEST', text)
+        self.assertIn('Calle 1 #23', text)
+        self.assertIn('TICKET SUC 1 · 000001', text)
+        self.assertIn('Cliente: Maria Lopez', text)
+        job = PrintJob.objects.get(job_id=job_id)
+        self.assertEqual(job.status, PrintJob.Status.PROCESSING)
+        self.assertEqual(
+            self.client.get('/pos/print-jobs/pending/', **self._headers()).json(),
+            [],
+        )
+
+    def test_tablet_token_required(self):
+        self.assertEqual(self.client.get('/pos/print-jobs/pending/').status_code, 401)
+        self.assertEqual(self.client.get('/pos/print-jobs/ping/').status_code, 401)
+        self.assertEqual(self.client.get('/pos/print/pending/').status_code, 401)
+        self.assertEqual(
+            self.client.get('/pos/print/ticket/%d/json/' % self.order.pk).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.get('/pos/print-jobs/ping/', **self._headers()).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(
+                '/pos/print/pending/', HTTP_X_PRINT_TOKEN='bad',
+            ).status_code,
+            401,
+        )
+
+    def test_tablet_ping_payload(self):
+        data = self.client.get('/pos/print-jobs/ping/', **self._headers()).json()
+        self.assertEqual(data['store'], 'LAVAMASTER TEST')
+        self.assertEqual(data['sucursal'], 1)
+
+    def test_tablet_ack_marks_printed(self):
+        from orders.models import PrintJob
+        from pos.models import PrinterConfig
+        self.cfg.target = PrinterConfig.TARGET_TABLET
+        self.cfg.save()
+        job_id = self._queue().json()['job_id']
+        self.client.get('/pos/print-jobs/pending/', **self._headers())
+        response = self.client.post(
+            '/pos/print-jobs/%s/ack/' % job_id, **self._headers(),
+        )
+        self.assertEqual(response.status_code, 200)
+        job = PrintJob.objects.get(job_id=job_id)
+        self.assertEqual(job.status, PrintJob.Status.PRINTED)
+        self.assertIsNotNone(job.printed_at)
+
+    def test_tablet_fail_retry_and_permanent(self):
+        from orders.models import PrintJob
+        from pos.models import PrinterConfig
+        self.cfg.target = PrinterConfig.TARGET_TABLET
+        self.cfg.save()
+        job_id = self._queue().json()['job_id']
+        self.client.get('/pos/print-jobs/pending/', **self._headers())
+        response = self.client.post(
+            '/pos/print-jobs/%s/fail/' % job_id,
+            data='{"error": "sin papel", "retry": true}',
+            content_type='application/json', **self._headers(),
+        )
+        self.assertEqual(response.json()['status'], 'pending')
+        job = PrintJob.objects.get(job_id=job_id)
+        self.assertEqual(job.status, PrintJob.Status.PENDING)
+        self.assertEqual(job.error, 'sin papel')
+        self.client.get('/pos/print-jobs/pending/', **self._headers())
+        response = self.client.post(
+            '/pos/print-jobs/%s/fail/' % job_id,
+            data='{"error": "rota", "retry": false}',
+            content_type='application/json', **self._headers(),
+        )
+        self.assertEqual(response.json()['status'], 'failed')
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.Status.FAILED)
+
+    def test_installer_zip_has_prefilled_config(self):
+        import io
+        import zipfile
+        response = self.client.get('/pos/docs/impresora/descargar/')
+        self.assertEqual(response.status_code, 200)
+        zf = zipfile.ZipFile(io.BytesIO(response.content))
+        names = zf.namelist()
+        self.assertIn('impresor-ticket/config.ini', names)
+        ini = zf.read('impresor-ticket/config.ini').decode()
+        self.assertIn('store_name = LAVAMASTER TEST', ini)
+        self.assertIn('sucursal_id = 1', ini)
+        self.assertIn('address = Calle 1 #23', ini)
+        self.assertIn('token = ' + self.cfg.token, ini)
+        self.assertTrue(any(n.endswith('poller.py') for n in names))
+
+    def test_ticket_pages_show_sucursal(self):
+        detail = self.client.get('/pos/orders/%d/' % self.order.pk)
+        self.assertContains(detail, 'SUC 1 · 000001')
+        ticket = self.client.get('/pos/orders/%d/ticket/' % self.order.pk)
+        self.assertContains(ticket, 'TICKET SUC 1 · 000001')
+        lst = self.client.get('/pos/orders/')
+        self.assertContains(lst, 'SUC 1 · 000001')
+
+    def test_ticket_text_matches_poller(self):
+        import importlib.util
+        from pathlib import Path
+        from django.conf import settings
+        from orders.models import Order
+        from pos import printing
+        path = Path(settings.BASE_DIR) / 'ticket_printer' / 'poller.py'
+        spec = importlib.util.spec_from_file_location('poller_mod', path)
+        mod = importlib.util.module_from_spec(spec)
+        import sys
+        import types
+        try:
+            import requests  # noqa: F401
+        except ModuleNotFoundError:
+            sys.modules['requests'] = types.ModuleType('requests')
+        spec.loader.exec_module(mod)
+        from pos.views import _ticket_json
+        data = _ticket_json(Order.objects.get(pk=self.order.pk))
+        server_text = printing.format_ticket(
+            data, 'LAVAMASTER TEST', '5658477700', 'Servicio a domicilio',
+            'Promo 10', 'Calle 1 #23', 1,
+        )
+        poller_text = mod.format_ticket(
+            data, 'LAVAMASTER TEST', '5658477700', 'Servicio a domicilio',
+            'Promo 10', 'Calle 1 #23', 1,
+        )
+        self.assertEqual(server_text, poller_text)
+        self.assertIn('TICKET SUC 1 · 000001', server_text)

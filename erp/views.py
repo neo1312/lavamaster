@@ -1,10 +1,13 @@
 from decimal import Decimal, InvalidOperation
 from datetime import date
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db.models import ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from accounts.models import User
@@ -343,15 +346,92 @@ def customers(request):
 
 
 DELIVERY_SETTINGS_KEYS = ('delivery_urgent_days', 'delivery_soon_days')
+APK_PATH = Path(settings.BASE_DIR) / 'static' / 'apk' / 'lavamaster-impresora.apk'
+
+
+def _settings_context(request, wizard_step=0, wizard_target=''):
+    from pos.models import PrinterConfig
+    threshold_rows = {
+        s.key: s for s in SystemSetting.objects.filter(key__in=DELIVERY_SETTINGS_KEYS)
+    }
+    cfg = PrinterConfig.current()
+    return {
+        'urgent_days': threshold_rows.get('delivery_urgent_days').value if threshold_rows.get('delivery_urgent_days') else '1',
+        'soon_days': threshold_rows.get('delivery_soon_days').value if threshold_rows.get('delivery_soon_days') else '3',
+        'printer_config': cfg,
+        'next_sucursal_id': cfg.sucursal_id if cfg else PrinterConfig.next_sucursal_id(),
+        'wizard_step': 0 if cfg else wizard_step,
+        'wizard_target': wizard_target,
+        'printer_ready': request.GET.get('printer') == 'ready',
+        'server_url': f'{request.scheme}://{request.get_host()}',
+        'apk_available': APK_PATH.exists(),
+        'wizard_defaults': {
+            'store_name': PrinterConfig.DEFAULT_STORE_NAME,
+            'address': '',
+            'phone': PrinterConfig.DEFAULT_PHONE,
+            'service_line': PrinterConfig.DEFAULT_SERVICE_LINE,
+            'promo_message': PrinterConfig.DEFAULT_PROMO_MESSAGE,
+        },
+        'active_page': 'erp',
+    }
 
 
 @login_required
 @require_http_methods(['GET', 'POST'])
 def settings_page(request):
+    from pos.models import PrinterConfig
+
     if not (request.user.is_superuser or request.user.role == User.Role.ADMIN):
         return redirect('pos_home')
 
+    cfg = PrinterConfig.current()
+
     if request.method == 'POST':
+        action = request.POST.get('action', '')
+
+        if action == 'printer_wizard_target':
+            target = request.POST.get('target', '')
+            if target not in dict(PrinterConfig.TARGETS):
+                messages.error(request, 'Selecciona si la impresora va en PC o en tablet.')
+                return redirect('erp_settings')
+            return render(request, 'erp/settings.html', _settings_context(
+                request, wizard_step=2, wizard_target=target,
+            ))
+
+        if action == 'printer_wizard_save':
+            if cfg:
+                messages.error(request, 'La impresora ya está configurada.')
+                return redirect('erp_settings')
+            target = request.POST.get('target', '')
+            if target not in dict(PrinterConfig.TARGETS):
+                messages.error(request, 'Selecciona si la impresora va en PC o en tablet.')
+                return redirect('erp_settings')
+            store_name = request.POST.get('store_name', '').strip() or PrinterConfig.DEFAULT_STORE_NAME
+            PrinterConfig.objects.create(
+                target=target,
+                store_name=store_name,
+                address=request.POST.get('address', '').strip(),
+                phone=request.POST.get('phone', '').strip(),
+                service_line=request.POST.get('service_line', '').strip(),
+                promo_message=request.POST.get('promo_message', '').strip(),
+            )
+            messages.success(request, 'Impresora configurada ✅')
+            return redirect(f"{reverse('erp_settings')}?printer=ready")
+
+        if action == 'printer_update':
+            if not cfg:
+                messages.error(request, 'Primero configura la impresora con el asistente.')
+                return redirect('erp_settings')
+            cfg.store_name = request.POST.get('store_name', '').strip() or PrinterConfig.DEFAULT_STORE_NAME
+            cfg.address = request.POST.get('address', '').strip()
+            cfg.phone = request.POST.get('phone', '').strip()
+            cfg.service_line = request.POST.get('service_line', '').strip()
+            cfg.promo_message = request.POST.get('promo_message', '').strip()
+            cfg.save()
+            messages.success(request, 'Configuración de impresora guardada 🖨️')
+            return redirect('erp_settings')
+
+        # Intervalos de entrega (comportamiento original).
         values = {}
         for key in DELIVERY_SETTINGS_KEYS:
             raw = request.POST.get(key, '').strip()
@@ -372,14 +452,9 @@ def settings_page(request):
         messages.success(request, 'Intervalos de entrega guardados ⚙️')
         return redirect('erp_settings')
 
-    settings = {
-        s.key: s for s in SystemSetting.objects.filter(key__in=DELIVERY_SETTINGS_KEYS)
-    }
-    return render(request, 'erp/settings.html', {
-        'urgent_days': settings.get('delivery_urgent_days').value if settings.get('delivery_urgent_days') else '1',
-        'soon_days': settings.get('delivery_soon_days').value if settings.get('delivery_soon_days') else '3',
-        'active_page': 'erp',
-    })
+    return render(request, 'erp/settings.html', _settings_context(
+        request, wizard_step=1,
+    ))
 
 
 PROMO_TYPES = ('percent', 'money', 'weight')

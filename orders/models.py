@@ -312,17 +312,31 @@ class Payment(models.Model):
 class PrintJob(models.Model):
     class Status(models.TextChoices):
         PENDING = 'pending', 'Pendiente'
+        PROCESSING = 'processing', 'Procesando'
         PRINTED = 'printed', 'Impreso'
+        FAILED = 'failed', 'Fallido'
         EXPIRED = 'expired', 'Expirado'
+
+    TARGET_PC = 'pc'
+    TARGET_TABLET = 'tablet'
+    TARGETS = [
+        (TARGET_PC, 'PC'),
+        (TARGET_TABLET, 'Tablet'),
+    ]
 
     order = models.ForeignKey(
         Order, on_delete=models.CASCADE, related_name='print_jobs',
         verbose_name='Orden',
     )
     job_id = models.CharField('ID de trabajo', max_length=64, unique=True)
-    status = models.CharField(
-        'Estado', max_length=10, choices=Status.choices, default=Status.PENDING,
+    target = models.CharField(
+        'Destino', max_length=10, choices=TARGETS, default=TARGET_PC,
     )
+    status = models.CharField(
+        'Estado', max_length=12, choices=Status.choices, default=Status.PENDING,
+    )
+    error = models.TextField('Error', blank=True, default='')
+    claimed_at = models.DateTimeField('Reclamado', null=True, blank=True)
     created_at = models.DateTimeField('Creado', auto_now_add=True)
     printed_at = models.DateTimeField('Impreso', null=True, blank=True)
 
@@ -335,6 +349,10 @@ class PrintJob(models.Model):
         return f'{self.job_id} → Orden #{self.order.number}'
 
     @classmethod
-    def new_job(cls, order):
+    def new_job(cls, order, target=None):
+        if not target:
+            from pos.models import PrinterConfig
+            cfg = PrinterConfig.current()
+            target = cfg.target if cfg else cls.TARGET_PC
         job_id = 'print_{}_{}'.format(uuid.uuid4().hex[:8], order.number)
-        return cls.objects.create(order=order, job_id=job_id)
+        return cls.objects.create(order=order, job_id=job_id, target=target)

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <title>Ticket #{{ order.ticket_number }}</title>
+    <title>Ticket SUC {{ sucursal_id }} · {{ order.ticket_number }}</title>
     <style>
         @page { size: 80mm auto; margin: 0; }
         body {
@@ -39,7 +39,7 @@
     </div>
     <div class="line"></div>
 
-    <div class="center bold" style="font-size:16px">TICKET {{ order.ticket_number }}</div>
+    <div class="center bold" style="font-size:16px">TICKET SUC {{ sucursal_id }} · {{ order.ticket_number }}</div>
     <div class="line"></div>
 
     <table>

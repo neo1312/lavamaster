@@ -21,8 +21,44 @@
 </div>
 
 <div class="docs">
-    <p>Sigue estos pasos en la <strong>computadora donde está conectada la impresora térmica</strong> (Windows o Linux). Al terminar, el botón <strong>🖨️ Imprimir ticket</strong> imprime directo en la térmica.</p>
-    <p>El programa consulta el servidor cada 5 segundos; <strong>no necesita red local, firewall ni configuración de IP</strong>.</p>
+    <div class="card">
+        <h2>🚀 Antes de empezar — Configuración</h2>
+        <p>Entra a <a href="{% url 'erp_settings' %}"><strong>Configuración → Impresora térmica</strong></a> y usa el asistente de primera vez para elegir <strong>PC</strong> o <strong>Tablet Android</strong> y capturar los datos del ticket (nombre, dirección, sucursal automática).</p>
+        {% if printer_config %}
+        <table class="data">
+            <tr><td>Destino</td><td><strong>{{ printer_config.get_target_display }}</strong></td></tr>
+            <tr><td>Sucursal</td><td><strong>SUC {{ printer_config.sucursal_id }}</strong></td></tr>
+            <tr><td>Servidor</td><td><code>{{ server_url }}</code></td></tr>
+            <tr><td>Token</td><td><code>{{ printer_config.token }}</code></td></tr>
+        </table>
+        {% else %}
+        <p class="muted">La impresora aún no está configurada: primero completa el asistente de Configuración.</p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h2>📱 Tablet Android — Lavamaster Impresora</h2>
+        <ol>
+            <li>Empareja la impresora térmica 58 mm en <strong>Ajustes → Bluetooth</strong> (PIN <code>1234</code>).</li>
+            <li>Descarga e instala el APK: {% if apk_available %}<a class="btn btn-primary" href="{% url 'pos_printer_apk' %}">⬇️ Descargar lavamaster-impresora.apk</a>{% else %}<em>(APK no disponible en este servidor todavía)</em>{% endif %}</li>
+            <li>Activa “Fuentes desconocidas / Instalar apps desconocidas” si Android lo pide.</li>
+            <li>Abre <strong>Lavamaster Impresora</strong> y escribe:
+                <ul>
+                    <li>Servidor: <code>{{ server_url }}</code></li>
+                    <li>Token: <code>{{ printer_config.token|default:"(primero configura la impresora)" }}</code></li>
+                </ul>
+            </li>
+            <li>Elige la impresora emparejada → <strong>Guardar</strong> → <strong>Probar impresión</strong> → <strong>Iniciar</strong>.</li>
+            <li>Deja activado “Iniciar al encender la tablet”. La app imprime aunque el navegador esté cerrado.</li>
+        </ol>
+        <p class="muted">En Android 12+ concede permisos de <strong>Dispositivos cercanos</strong> (Bluetooth). En Xiaomi/Huawei activa el autoarranque y desactiva la optimización de batería.</p>
+    </div>
+
+    <div class="card">
+        <h2>💻 PC (Windows / Linux) — poller local</h2>
+        <p>Sigue estos pasos en la <strong>computadora donde está conectada la impresora térmica</strong>. El botón <strong>🖨️ Imprimir ticket</strong> imprime directo en la térmica.</p>
+        <p>El programa consulta el servidor cada 5 segundos; <strong>no necesita red local, firewall ni configuración de IP</strong>.</p>
+    </div>
 
     <div class="card">
         <h2>1️⃣ Instalar Python</h2>
@@ -47,14 +83,17 @@
 
     <div class="card">
         <h2>4️⃣ Configurar y probar</h2>
-        <p>Copia <code>config.ini.example</code> → <code>config.ini</code> y edítalo con el bloc de notas (solo 3 campos):</p>
+        <p>El zip ya incluye <code>config.ini</code> lleno con la configuración de este servidor. Solo revisa el campo <code>printer</code>:</p>
         <div class="table-wrap">
             <table class="data">
                 <thead><tr><th>Campo</th><th>Qué poner</th></tr></thead>
                 <tbody>
                     <tr><td><code>server</code></td><td>Ya viene con <code>{{ server_url }}</code> (este sitio). No lo cambies.</td></tr>
                     <tr><td><code>printer</code></td><td>Nombre exacto de la impresora térmica en esta máquina. Vacío = usar la predeterminada de Windows. En Linux se ve con <code>lpstat -p</code>.</td></tr>
-                    <tr><td><code>store_name</code></td><td>Nombre del negocio que aparece arriba del ticket (p. ej. <code>LAVAMASTER</code>).</td></tr>
+                    <tr><td><code>store_name</code></td><td>Nombre del negocio que aparece arriba del ticket.</td></tr>
+                    <tr><td><code>sucursal_id</code></td><td>Sucursal (automática). Sale en el ticket: <code>SUC 1 · 000001</code>.</td></tr>
+                    <tr><td><code>address</code></td><td>Dirección que sale debajo del nombre.</td></tr>
+                    <tr><td><code>token</code></td><td>Ya viene incluido; no lo cambies.</td></tr>
                 </tbody>
             </table>
         </div>

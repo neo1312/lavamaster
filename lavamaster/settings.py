@@ -143,6 +143,9 @@ LOGOUT_REDIRECT_URL = 'login'
 # El navegador deja el trabajo aquí (POST /pos/print/queue/) y la máquina
 # local con la impresora lo consulta (GET /pos/print/pending/) para imprimir.
 PRINT_QUEUE_TTL_SECONDS = int(os.getenv('PRINT_QUEUE_TTL_SECONDS', '600'))
+# Token opcional para la cola de impresion. Si esta vacio, se usa el token
+# generado por el asistente de Configuracion -> Impresora termica.
+PRINT_API_TOKEN = os.getenv('PRINT_API_TOKEN', '')
 
 # Django REST Framework
 

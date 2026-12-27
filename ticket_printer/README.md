@@ -29,10 +29,16 @@ internet para consultar la cola.
    server        = https://5.75.162.179   ; servidor LAVAMASTER
    printer       = ferre                  ; nombre de la térmica en esta máquina
    store_name    = LAVAMASTER             ; nombre que sale en el ticket
+   sucursal_id   = 1                      ; sale en el ticket: SUC 1 · 000001
+   address       =                        ; direccion debajo del nombre (opcional)
    phone         = 5658477700             ; telefono debajo del nombre
    service_line  = Contamos con servicio a domicilio
    promo_message = Promocion Junta 10 tickets y llevate 2 kg gratis o $30 pesos de descuento
+   token         =                        ; token de Configuración -> Impresora (opcional)
    ```
+
+   > El asistente de **Configuración** (ERP) genera `config.ini` ya lleno dentro de
+   > `impresor-ticket.zip` cuando eliges PC como destino de impresión.
 
    `phone`, `service_line` y `promo_message` son opcionales (si se dejan vacíos,
    no se imprimen). `service_line` y `promo_message` salen en el footer del

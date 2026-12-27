@@ -14,9 +14,11 @@ def qr_data_uri(order):
 
 
 def ticket_context(order):
+    from pos import printing
     return {
         'order': order,
         'qr_data_uri': qr_data_uri(order),
+        'sucursal_id': printing.sucursal_id(),
     }
 
 

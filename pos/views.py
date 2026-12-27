@@ -1,3 +1,5 @@
+import base64
+import hmac
 import io
 import json
 import re
@@ -10,6 +12,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -26,6 +29,8 @@ from orders.models import (
     ACTIVE_STATUSES,
     ALLOWED_TRANSITIONS,
 )
+from pos import printing
+from pos.models import PrinterConfig
 from pricing.models import Promo, ServiceCategory, ServiceType
 
 STATUS_CHIPS = [
@@ -247,7 +252,8 @@ def pos_home(request):
                 messages.warning(request, 'El pago excede el saldo; se omite.')
 
         messages.success(
-            request, f'Orden #{order.ticket_number} creada 🎉'
+            request,
+            f'Orden {printing.ticket_label(order.ticket_number)} creada 🎉',
         )
         return redirect('pos_order_detail', pk=order.pk)
 
@@ -326,6 +332,7 @@ def orders_list(request):
         'customer_filter': customer_filter,
         'customers': Customer.objects.order_by('name'),
         'urgency': urgency,
+        'sucursal_id': printing.sucursal_id(),
         'active_page': 'orders',
     })
 
@@ -407,6 +414,7 @@ def pos_order_detail(request, pk):
         'next_statuses': next_statuses,
         'timeline': timeline,
         'promos': Promo.valid_queryset(),
+        'sucursal_id': printing.sucursal_id(),
         'active_page': 'pos',
     })
 
@@ -459,11 +467,33 @@ def _ticket_json(order):
     }
 
 
+def _print_token_required():
+    """Token esperado para la cola de impresión (config o entorno)."""
+    env_token = getattr(settings, 'PRINT_API_TOKEN', '') or ''
+    if env_token:
+        return env_token
+    cfg = PrinterConfig.current()
+    return cfg.token if cfg else ''
+
+
+def _print_token_ok(request):
+    required = _print_token_required()
+    if not required:
+        return True
+    supplied = request.headers.get('X-Print-Token', '') or ''
+    return hmac.compare_digest(supplied, required)
+
+
+def _print_target():
+    cfg = PrinterConfig.current()
+    return cfg.target if cfg else PrintJob.TARGET_PC
+
+
 @login_required
 @csrf_exempt
 @require_http_methods(['POST'])
 def print_queue(request):
-    """Crea un trabajo de impresión para una orden (lo consume el poller local)."""
+    """Crea un trabajo de impresión para una orden (lo consume el poller o la tablet)."""
     try:
         data = json.loads(request.body)
     except (ValueError, TypeError):
@@ -476,18 +506,22 @@ def print_queue(request):
     except ValueError:
         return JsonResponse({'error': 'number inválido'}, status=400)
     order = get_object_or_404(Order, number=number)
-    job = PrintJob.new_job(order)
+    job = PrintJob.new_job(order, target=_print_target())
     return JsonResponse({'success': True, 'job_id': job.job_id})
 
 
 def print_pending(request):
-    """Lista de trabajos pendientes que el poller de la impresora consulta."""
+    """Lista de trabajos pendientes de la PC (poller.py)."""
+    if not _print_token_ok(request):
+        return JsonResponse({'error': 'unauthorized'}, status=401)
     horizon = timezone.now() - timedelta(seconds=PRINT_QUEUE_TTL_SECONDS)
     PrintJob.objects.filter(
-        status=PrintJob.Status.PENDING, created_at__lt=horizon
+        target=PrintJob.TARGET_PC,
+        status=PrintJob.Status.PENDING, created_at__lt=horizon,
     ).update(status=PrintJob.Status.EXPIRED)
     jobs = PrintJob.objects.filter(
-        status=PrintJob.Status.PENDING
+        target=PrintJob.TARGET_PC,
+        status=PrintJob.Status.PENDING,
     ).select_related('order').order_by('created_at')
     return JsonResponse(
         [{'job_id': j.job_id, 'order_id': j.order_id} for j in jobs],
@@ -498,7 +532,9 @@ def print_pending(request):
 @csrf_exempt
 @require_http_methods(['POST'])
 def print_ack(request, job_id):
-    """Marca un trabajo como impreso (lo llama el poller)."""
+    """Marca un trabajo de la PC como impreso (lo llama el poller)."""
+    if not _print_token_ok(request):
+        return JsonResponse({'error': 'unauthorized'}, status=401)
     job = get_object_or_404(PrintJob, job_id=job_id)
     if job.status == PrintJob.Status.PENDING:
         job.status = PrintJob.Status.PRINTED
@@ -509,16 +545,147 @@ def print_ack(request, job_id):
 
 def print_ticket_json(request, pk):
     """Datos de la orden para que el poller arme el ticket térmico."""
+    if not _print_token_ok(request):
+        return JsonResponse({'error': 'unauthorized'}, status=401)
     order = get_object_or_404(Order, pk=pk)
     return JsonResponse(_ticket_json(order))
+
+
+# ─── Cola de impresión para la tablet Android (ESC/POS desde el servidor) ───
+
+def _claim_tablet_jobs(limit=10):
+    """Expira trabajos viejos y reclama atómicamente los pendientes de tablet."""
+    now = timezone.now()
+    horizon = now - timedelta(seconds=PRINT_QUEUE_TTL_SECONDS)
+    with transaction.atomic():
+        PrintJob.objects.filter(
+            target=PrintJob.TARGET_TABLET,
+            status__in=[PrintJob.Status.PENDING, PrintJob.Status.PROCESSING],
+            created_at__lt=horizon,
+        ).update(status=PrintJob.Status.EXPIRED, error='expired')
+        jobs = list(
+            PrintJob.objects.select_for_update()
+            .filter(target=PrintJob.TARGET_TABLET, status=PrintJob.Status.PENDING)
+            .select_related('order')
+            .order_by('created_at')[:limit]
+        )
+        for job in jobs:
+            job.status = PrintJob.Status.PROCESSING
+            job.claimed_at = now
+            job.save(update_fields=['status', 'claimed_at'])
+    return jobs
+
+
+@csrf_exempt
+@require_http_methods(['GET'])
+def print_jobs_pending(request):
+    """La tablet reclama los trabajos pendientes y recibe los bytes ESC/POS."""
+    if not _print_token_ok(request):
+        return JsonResponse({'error': 'unauthorized'}, status=401)
+    cfg = PrinterConfig.current()
+    result = []
+    for job in _claim_tablet_jobs():
+        try:
+            data = _ticket_json(job.order)
+            raw = printing.build_ticket_bytes(data, cfg)
+        except Exception as e:  # noqa: BLE001
+            job.status = PrintJob.Status.FAILED
+            job.error = str(e)[:1000]
+            job.save(update_fields=['status', 'error'])
+            continue
+        result.append({
+            'job_id': job.job_id,
+            'order_id': job.order_id,
+            'filename': f'ticket_{job.order.ticket_number}.bin',
+            'data_b64': base64.b64encode(raw).decode('ascii'),
+        })
+    return JsonResponse(result, safe=False)
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+def print_jobs_ack(request, job_id):
+    """La tablet confirma que imprimió el trabajo."""
+    if not _print_token_ok(request):
+        return JsonResponse({'error': 'unauthorized'}, status=401)
+    job = get_object_or_404(PrintJob, job_id=job_id)
+    job.status = PrintJob.Status.PRINTED
+    job.printed_at = timezone.now()
+    job.error = ''
+    job.save(update_fields=['status', 'printed_at', 'error'])
+    return JsonResponse({'success': True})
+
+
+@csrf_exempt
+@require_http_methods(['POST'])
+def print_jobs_fail(request, job_id):
+    """La tablet reporta un fallo; con ``retry`` el trabajo se reintenta."""
+    if not _print_token_ok(request):
+        return JsonResponse({'error': 'unauthorized'}, status=401)
+    job = get_object_or_404(PrintJob, job_id=job_id)
+    error = ''
+    retry = False
+    try:
+        data = json.loads(request.body or '{}')
+        error = str(data.get('error', ''))[:1000]
+        retry = bool(data.get('retry', False))
+    except (ValueError, TypeError):
+        pass
+    job.error = error
+    if retry:
+        job.status = PrintJob.Status.PENDING
+        job.created_at = timezone.now()
+        job.claimed_at = None
+        job.save(update_fields=['status', 'error', 'created_at', 'claimed_at'])
+    else:
+        job.status = PrintJob.Status.FAILED
+        job.save(update_fields=['status', 'error'])
+    return JsonResponse({'success': True, 'status': job.status})
+
+
+@csrf_exempt
+@require_http_methods(['GET'])
+def print_jobs_ping(request):
+    """Prueba de conexión/token desde la tablet."""
+    if not _print_token_ok(request):
+        return JsonResponse({'error': 'unauthorized'}, status=401)
+    cfg = PrinterConfig.current()
+    return JsonResponse({
+        'ok': True,
+        'store': cfg.store_name if cfg else PrinterConfig.DEFAULT_STORE_NAME,
+        'sucursal': cfg.sucursal_id if cfg else 1,
+    })
 
 
 TICKET_PRINTER_DIR = Path(settings.BASE_DIR) / 'ticket_printer'
 INSTALLER_ZIP_EXCLUDES = {'.venv', '__pycache__'}
 
 
+def _installer_config_ini(server_url, cfg):
+    """config.ini ya lleno con los datos de la configuración de impresora."""
+    lines = [
+        '[lavamaster]',
+        f'server = {server_url}',
+        'printer = ferre',
+        f'store_name = {cfg.store_name if cfg else PrinterConfig.DEFAULT_STORE_NAME}',
+        f'sucursal_id = {cfg.sucursal_id if cfg else 1}',
+        f'address = {cfg.address if cfg else ""}',
+        f'phone = {cfg.phone if cfg else PrinterConfig.DEFAULT_PHONE}',
+        'service_line = ' + (
+            cfg.service_line if cfg else PrinterConfig.DEFAULT_SERVICE_LINE
+        ),
+        'promo_message = ' + (
+            cfg.promo_message if cfg else PrinterConfig.DEFAULT_PROMO_MESSAGE
+        ),
+        f'token = {cfg.token if cfg else ""}',
+        '',
+    ]
+    return '\n'.join(lines)
+
+
 def _build_installer_zip(server_url):
     """Zip con el paquete del impresor, listo para descomprimir en Windows."""
+    cfg = PrinterConfig.current()
     buf = io.BytesIO()
     root = 'impresor-ticket'
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
@@ -539,15 +706,22 @@ def _build_installer_zip(server_url):
                 zf.writestr(f'{root}/config.ini.example', text)
                 continue
             zf.write(path, f'{root}/{path.name}')
+        zf.writestr(f'{root}/config.ini', _installer_config_ini(server_url, cfg))
     return buf.getvalue()
+
+
+APK_PATH = Path(settings.BASE_DIR) / 'static' / 'apk' / 'lavamaster-impresora.apk'
 
 
 @login_required
 @require_http_methods(['GET'])
 def pos_printer_docs(request):
+    cfg = PrinterConfig.current()
     return render(request, 'pos/printer_docs.html', {
         'active_page': 'docs',
         'server_url': f'{request.scheme}://{request.get_host()}',
+        'printer_config': cfg,
+        'apk_available': APK_PATH.exists(),
     })
 
 
@@ -559,4 +733,17 @@ def pos_printer_download(request):
         _build_installer_zip(server_url), content_type='application/zip'
     )
     response['Content-Disposition'] = 'attachment; filename="impresor-ticket.zip"'
+    return response
+
+
+@login_required
+@require_http_methods(['GET'])
+def pos_printer_apk(request):
+    if not APK_PATH.exists():
+        return JsonResponse({'error': 'APK no disponible'}, status=404)
+    response = HttpResponse(
+        APK_PATH.read_bytes(),
+        content_type='application/vnd.android.package-archive',
+    )
+    response['Content-Disposition'] = 'attachment; filename="lavamaster-impresora.apk"'
     return response

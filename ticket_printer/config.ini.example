@@ -10,6 +10,12 @@ printer = ferre
 ; Nombre del negocio que aparece arriba del ticket
 store_name = LAVAMASTER
 
+; ID de sucursal (sale en el numero de ticket: SUC 1 · 000001)
+sucursal_id = 1
+
+; Direccion que sale centrada debajo del nombre
+address =
+
 ; Telefono que sale centrado debajo del nombre
 phone = 5658477700
 
@@ -18,3 +24,6 @@ service_line = Contamos con servicio a domicilio
 
 ; Mensaje de promocion en el footer del ticket
 promo_message = Promocion Junta 10 tickets y llevate 2 kg gratis o $30 pesos de descuento
+
+; Token de impresion (Configuracion -> Impresora). Vacio = sin token.
+token =
