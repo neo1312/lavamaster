@@ -289,3 +289,20 @@ class PrinterWizardTests(TestCase):
         })
         self.assertRedirects(response, '/pos/')
         self.assertFalse(PrinterConfig.objects.exists())
+
+
+class DashboardResourcesTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            'admin', 'admin@test.local', 'pass', role=User.Role.ADMIN
+        )
+        self.client.force_login(self.admin)
+
+    def test_recursos_dev_has_app_download_links(self):
+        response = self.client.get('/dashboard/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Recursos dev')
+        self.assertContains(response, 'App POS')
+        self.assertContains(response, '/pos/device/apk/')
+        self.assertContains(response, 'App Impresora')
+        self.assertContains(response, '/pos/docs/impresora/apk/')

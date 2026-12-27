@@ -82,6 +82,20 @@ RESOURCE_MODULES = [
         'cls': 'm-printer',
     },
     {
+        'title': 'App Impresora',
+        'emoji': '📲',
+        'sub': 'Descargar Lavamaster Impresora (APK)',
+        'url': 'pos_printer_apk',
+        'cls': 'm-printer',
+    },
+    {
+        'title': 'App POS',
+        'emoji': '📺',
+        'sub': 'Descargar Lavamaster POS (kiosco)',
+        'url': 'pos_app_apk',
+        'cls': 'm-pos',
+    },
+    {
         'title': 'Django Admin',
         'emoji': '⚙️',
         'sub': 'Administración del sistema',

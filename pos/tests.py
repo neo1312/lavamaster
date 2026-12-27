@@ -720,7 +720,8 @@ class DeviceModeTests(TestCase):
         self.client.cookies['lm_device'] = 'pc'
         response = self.client.get('/pos/')
         self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, 'touch-mode')
+        self.assertNotContains(response, '<body class="touch-mode')
+        self.assertNotContains(response, 'touch-pos')
 
     def test_touch_mode_order_detail(self):
         self.client.cookies['lm_device'] = 'tablet'
@@ -778,6 +779,8 @@ class TouchLayoutTests(TestCase):
         self.assertContains(response, 'pos-fixed')
         self.assertContains(response, 'touch-cols')
         self.assertContains(response, 'Registrar orden')
+        self.assertNotContains(response, 'Tablet · cambiar')
+        self.assertContains(response, '🏠 Inicio')
         self.assertContains(response, 'service-modal')
         self.assertContains(response, 'service-tile')
         self.assertContains(response, 'touch-keypad')

@@ -7,8 +7,8 @@
     <header class="touch-top">
         <div class="touch-brand">🛒 Lavamaster POS</div>
         <div class="touch-top-actions">
+            <a href="{% url 'home' %}" class="btn btn-ghost btn-sm">🏠 Inicio</a>
             <a href="{% url 'pos_orders_list' %}" class="btn btn-ghost btn-sm">📋 Órdenes</a>
-            <a href="{% url 'pos_device_setup' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-ghost btn-sm">📱 Tablet · cambiar</a>
             <form method="post" action="{% url 'logout' %}">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-muted btn-sm">Salir</button>
@@ -115,6 +115,7 @@
 <div class="page-head">
     <h1>🛒 POS — Recibir órdenes</h1>
     <div>
+        <a href="{% url 'home' %}" class="btn btn-ghost">🏠 Inicio</a>
         <a href="{% url 'pos_orders_list' %}" class="btn btn-ghost">📋 Órdenes</a>
         <span class="pill small">Pago inicial por defecto: $0 · Efectivo</span>
     </div>
