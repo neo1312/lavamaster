@@ -14,11 +14,29 @@ function showToast(message, type = 'success') {
     setTimeout(() => toast.remove(), 3500);
 }
 
+function positionTouchOverlays() {
+    if (!document.body.classList.contains('touch-mode')) return;
+    const vv = window.visualViewport;
+    const height = vv ? vv.height : window.innerHeight;
+    const top = vv ? vv.offsetTop : 0;
+    document.querySelectorAll('.modal-overlay:not(.hidden)').forEach(overlay => {
+        overlay.style.top = top + 'px';
+        overlay.style.height = height + 'px';
+    });
+}
+
+window.addEventListener('resize', positionTouchOverlays);
+if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', positionTouchOverlays);
+    window.visualViewport.addEventListener('scroll', positionTouchOverlays);
+}
+
 function openModal(id) {
     const el = document.querySelector(id);
     if (!el) return;
     el.classList.remove('hidden');
     el.setAttribute('aria-hidden', 'false');
+    positionTouchOverlays();
     const firstInput = el.querySelector('input[name="name"], input[type="text"]');
     if (firstInput) firstInput.focus();
 }
@@ -26,6 +44,8 @@ function openModal(id) {
 function closeModal(el) {
     el.classList.add('hidden');
     el.setAttribute('aria-hidden', 'true');
+    el.style.top = '';
+    el.style.height = '';
 }
 
 document.addEventListener('DOMContentLoaded', () => {

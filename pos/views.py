@@ -301,6 +301,7 @@ def pos_device_setup(request):
         'suggested': suggest_device(request),
         'current_mode': get_device_mode(request),
         'printer_config': PrinterConfig.current(),
+        'pos_apk_available': POS_APK_PATH.exists(),
         'active_page': 'pos',
     })
 
@@ -757,6 +758,7 @@ def _build_installer_zip(server_url):
 
 
 APK_PATH = Path(settings.BASE_DIR) / 'static' / 'apk' / 'lavamaster-impresora.apk'
+POS_APK_PATH = Path(settings.BASE_DIR) / 'static' / 'apk' / 'lavamaster-pos.apk'
 
 
 @login_required
@@ -792,4 +794,17 @@ def pos_printer_apk(request):
         content_type='application/vnd.android.package-archive',
     )
     response['Content-Disposition'] = 'attachment; filename="lavamaster-impresora.apk"'
+    return response
+
+
+@login_required
+@require_http_methods(['GET'])
+def pos_app_apk(request):
+    if not POS_APK_PATH.exists():
+        return JsonResponse({'error': 'APK no disponible'}, status=404)
+    response = HttpResponse(
+        POS_APK_PATH.read_bytes(),
+        content_type='application/vnd.android.package-archive',
+    )
+    response['Content-Disposition'] = 'attachment; filename="lavamaster-pos.apk"'
     return response

@@ -347,6 +347,7 @@ def customers(request):
 
 DELIVERY_SETTINGS_KEYS = ('delivery_urgent_days', 'delivery_soon_days')
 APK_PATH = Path(settings.BASE_DIR) / 'static' / 'apk' / 'lavamaster-impresora.apk'
+POS_APK_PATH = Path(settings.BASE_DIR) / 'static' / 'apk' / 'lavamaster-pos.apk'
 
 
 def _settings_context(request, wizard_step=0, wizard_target=''):
@@ -367,6 +368,7 @@ def _settings_context(request, wizard_step=0, wizard_target=''):
         'server_url': f'{request.scheme}://{request.get_host()}',
         'device_mode': effective_device_mode(request),
         'apk_available': APK_PATH.exists(),
+        'pos_apk_available': POS_APK_PATH.exists(),
         'wizard_defaults': {
             'store_name': PrinterConfig.DEFAULT_STORE_NAME,
             'address': '',

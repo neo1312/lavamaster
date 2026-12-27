@@ -1,11 +1,116 @@
 {% extends 'base.html' %}
 {% block title %}POS — Lavamaster{% endblock %}
-{% block body_class %}{% if device_mode == 'tablet' %}touch-mode{% endif %}{% endblock %}
+{% block body_class %}{% if device_mode == 'tablet' %}touch-mode pos-fixed{% endif %}{% endblock %}
 {% block content %}
+{% if device_mode == 'tablet' %}
+<div class="touch-pos">
+    <header class="touch-top">
+        <div class="touch-brand">🛒 Lavamaster POS</div>
+        <div class="touch-top-actions">
+            <a href="{% url 'pos_orders_list' %}" class="btn btn-ghost btn-sm">📋 Órdenes</a>
+            <a href="{% url 'pos_device_setup' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-ghost btn-sm">📱 Tablet · cambiar</a>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-muted btn-sm">Salir</button>
+            </form>
+        </div>
+    </header>
+
+    <form method="post" id="order-form" class="touch-form">
+        {% csrf_token %}
+        <div class="touch-cols">
+            <section class="touch-col touch-left">
+                <div class="touch-card">
+                    <h2>👤 Cliente</h2>
+                    <select name="customer_id" id="customer-select">
+                        <option value="">— Cliente existente —</option>
+                        {% for c in customers %}
+                            <option value="{{ c.id }}">{{ c.name }}{% if c.phone %} · {{ c.phone }}{% endif %}</option>
+                        {% endfor %}
+                    </select>
+                    <div style="margin-top:.35rem">
+                        <label style="display:inline;text-transform:none;letter-spacing:0;font-size:.95rem">
+                            <input type="checkbox" id="new-customer-toggle" style="width:auto;margin-right:.35rem">➕ Nuevo cliente
+                        </label>
+                    </div>
+                    <div id="new-customer-fields" class="hidden">
+                        <label>Nombre</label>
+                        <input type="text" name="customer_name" placeholder="Nombre completo">
+                        <label>Teléfono</label>
+                        <input type="text" name="customer_phone" placeholder="10 dígitos">
+                    </div>
+                </div>
+
+                <div class="touch-card">
+                    <h2>📅 Día de entrega</h2>
+                    <div class="row" style="align-items:center;gap:.4rem;flex-wrap:nowrap">
+                        <div style="flex:1">
+                            <input type="date" name="delivery_date" id="delivery-date"
+                                   value="{{ default_delivery_date }}" min="{{ today_iso }}">
+                        </div>
+                        <div style="display:flex;gap:.3rem" id="delivery-quick">
+                            <button type="button" class="btn btn-ghost btn-sm" data-add-days="1">+1</button>
+                            <button type="button" class="btn btn-ghost btn-sm" data-add-days="2">+2</button>
+                            <button type="button" class="btn btn-ghost btn-sm" data-add-days="3">+3</button>
+                        </div>
+                    </div>
+                    <div class="muted" id="delivery-day-hint" style="margin-top:.15rem"></div>
+                </div>
+
+                <div class="touch-card">
+                    <h2>💰 Pago y promoción</h2>
+                    <div class="touch-pay-grid">
+                        <div>
+                            <label>Pago inicial</label>
+                            <input type="text" name="payment_amount" id="payment-amount" inputmode="decimal" value="0.00">
+                        </div>
+                        <div>
+                            <label>Método</label>
+                            <select name="payment_method">
+                                <option value="cash" selected>💵 Efectivo</option>
+                                <option value="card">💳 Tarjeta</option>
+                            </select>
+                        </div>
+                    </div>
+                    <label>🏷️ Promoción</label>
+                    <select name="promo_id">
+                        <option value="">— Sin promoción —</option>
+                        {% for p in promos %}
+                            <option value="{{ p.pk }}">{{ p.name }} ({{ p.value_label }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </section>
+
+            <section class="touch-col touch-right">
+                <div class="touch-card touch-lines-card">
+                    <div class="touch-lines-head">
+                        <h2>🧺 Servicios / prendas</h2>
+                        <button type="button" class="btn btn-primary" id="add-line-btn">➕ Agregar prenda / servicio</button>
+                    </div>
+                    <div class="touch-lines-scroll">
+                        <div id="lines-list"></div>
+                        <div class="touch-empty" id="lines-empty">Aún no hay prendas. Toca <strong>Agregar prenda / servicio</strong> 👆</div>
+                    </div>
+                </div>
+                <div class="touch-bottom">
+                    <div class="touch-totals">
+                        <div>
+                            <div class="section-title">Total en vivo</div>
+                            <span class="pill" id="total-amount">$0.00</span>
+                        </div>
+                        <div class="muted" id="total-weight">0.00 kg</div>
+                    </div>
+                    <button type="submit" class="btn btn-success btn-lg touch-submit">Registrar orden 🚀</button>
+                </div>
+            </section>
+        </div>
+    </form>
+</div>
+{% else %}
 <div class="page-head">
     <h1>🛒 POS — Recibir órdenes</h1>
     <div>
-        <a href="{% url 'pos_device_setup' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-ghost btn-sm">{% if device_mode == 'tablet' %}📱 Tablet{% else %}💻 PC{% endif %} · cambiar</a>
         <a href="{% url 'pos_orders_list' %}" class="btn btn-ghost">📋 Órdenes</a>
         <span class="pill small">Pago inicial por defecto: $0 · Efectivo</span>
     </div>
@@ -94,10 +199,10 @@
                 </div>
             </div>
             </div>
-            </form>
-        </div>
+        </form>
     </div>
 </div>
+{% endif %}
 
 <div class="modal-overlay hidden" id="line-modal" aria-hidden="true">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="line-modal-title">

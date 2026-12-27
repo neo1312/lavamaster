@@ -628,12 +628,75 @@ select.service-type option.band-active {
 .touch-mode .pos-line-info .muted { font-size: .95rem; }
 .touch-mode .pos-line-rate { font-size: .85rem; padding: .2rem .65rem; }
 .touch-mode .pos-line .btn { min-width: 52px; }
-.touch-mode .modal-overlay { align-items: flex-start; overflow-y: auto; padding-top: max(.6rem, env(safe-area-inset-top)); }
-.touch-mode .modal { width: min(680px, 96vw); padding: 1.6rem 1.75rem; max-height: calc(100vh - 1.2rem); max-height: calc(100dvh - 1.2rem); }
+.touch-mode .modal-overlay {
+    inset: auto 0 auto 0;
+    top: 0;
+    height: 100dvh;
+    align-items: flex-start;
+    overflow-y: auto;
+    padding: .5rem;
+}
+.touch-mode .modal {
+    width: min(680px, 100%);
+    padding: 1.3rem 1.5rem;
+    max-height: 100%;
+}
+.touch-mode #line-modal .modal { width: min(680px, 100%); max-height: 100%; padding: 1.3rem 1.5rem; }
 .touch-mode .modal-head h3 { font-size: 1.4rem; }
 .touch-mode .modal-actions .btn { min-width: 130px; }
 .touch-mode .grid-3 { grid-template-columns: repeat(2, 1fr); }
 @media (max-width: 900px) {
     .touch-mode .pos-form-grid { grid-template-columns: 1fr; }
     .touch-mode .grid-3 { grid-template-columns: 1fr; }
+}
+
+
+/* ---------- POS Touch: pantalla fija 10" horizontal (sin scroll de página) ---------- */
+.touch-mode.pos-fixed { height: 100dvh; overflow: hidden; }
+.touch-mode.pos-fixed .navbar, .touch-mode.pos-fixed .site-footer { display: none !important; }
+.touch-mode.pos-fixed .container { max-width: none; height: 100dvh; padding: 0; overflow: hidden; }
+.touch-pos { display: flex; flex-direction: column; height: 100dvh; padding: .45rem .7rem .6rem; gap: .45rem; }
+.touch-top { flex: 0 0 auto; height: 46px; display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.touch-top-actions { display: flex; align-items: center; gap: .4rem; }
+.touch-top-actions form { display: inline; margin: 0; }
+.touch-brand { font-weight: 900; font-size: 1.25rem; color: var(--primary-dark); letter-spacing: .2px; }
+.touch-form { flex: 1 1 auto; min-height: 0; }
+.touch-cols { display: grid; grid-template-columns: minmax(300px, .82fr) 1.18fr; gap: .6rem; height: 100%; min-height: 0; }
+.touch-col { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: .55rem; }
+.touch-left { overflow-y: auto; padding-right: .15rem; }
+.touch-card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: .6rem .85rem .7rem; }
+.touch-card h2 { margin: 0 0 .35rem; font-size: 1.02rem; font-weight: 900; }
+.touch-card label { margin-top: .55rem; }
+.touch-card > label:first-child { margin-top: 0; }
+.touch-pay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.touch-lines-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.touch-lines-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex: 0 0 auto; margin-bottom: .45rem; }
+.touch-lines-head h2 { margin: 0; }
+.touch-lines-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.touch-empty {
+    text-align: center; color: var(--muted); padding: 1.4rem .5rem;
+    border: 2px dashed var(--border); border-radius: var(--radius); font-size: 1rem;
+}
+#lines-list:not(:empty) + .touch-empty { display: none; }
+.touch-bottom {
+    flex: 0 0 auto; display: flex; align-items: center; gap: .9rem;
+    background: #fff; border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: .55rem .85rem;
+}
+.touch-totals { display: flex; flex-direction: column; gap: .05rem; }
+.touch-totals .pill { font-size: 1.35rem; padding: .25rem .9rem; }
+.touch-totals .section-title { margin-bottom: .15rem; }
+.touch-submit { flex: 1 1 auto; }
+.touch-mode.pos-fixed .btn { min-height: 46px; }
+.touch-mode.pos-fixed .btn-sm { min-height: 40px; }
+.touch-mode.pos-fixed .btn-lg { min-height: 58px; font-size: 1.18rem; }
+.touch-mode.pos-fixed label { margin-top: .5rem; font-size: .78rem; }
+.touch-mode.pos-fixed input[type=text], .touch-mode.pos-fixed input[type=date],
+.touch-mode.pos-fixed select { min-height: 46px; padding: .5rem .7rem; font-size: 1.05rem; }
+@media (max-height: 640px) {
+    .touch-pos { padding: .3rem .5rem .45rem; gap: .3rem; }
+    .touch-mode.pos-fixed input[type=text], .touch-mode.pos-fixed input[type=date],
+    .touch-mode.pos-fixed select { min-height: 42px; }
+    .touch-mode.pos-fixed .btn { min-height: 42px; }
+    .touch-mode.pos-fixed .btn-lg { min-height: 52px; }
 }

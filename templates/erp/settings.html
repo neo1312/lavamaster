@@ -98,6 +98,7 @@
                     {% else %}
                         <span class="muted">El APK todavía no está disponible en este servidor.</span>
                     {% endif %}
+                    {% if pos_apk_available %}<a class="btn btn-ghost" href="{% url 'pos_app_apk' %}">📺 App Lavamaster POS (kiosco)</a>{% endif %}
                     <a class="btn btn-ghost" href="{% url 'pos_printer_docs' %}">📖 Instrucciones</a>
                 </p>
             {% else %}

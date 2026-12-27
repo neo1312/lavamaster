@@ -759,3 +759,40 @@ class DeviceModeTests(TestCase):
             '/pos/device/', HTTP_USER_AGENT='Mozilla/5.0 (Linux; Android 10) Mobile',
         )
         self.assertContains(response, 'suggested" data-device="tablet"', html=False)
+
+
+class TouchLayoutTests(TestCase):
+    def setUp(self):
+        from pos.models import PrinterConfig
+        self.admin = User.objects.create_superuser(
+            'admin', 'admin@test.local', 'pass', role=User.Role.ADMIN
+        )
+        self.client.force_login(self.admin)
+        PrinterConfig.objects.create(target='pc', store_name='LAVA')
+
+    def test_touch_home_uses_fixed_one_screen_layout(self):
+        self.client.cookies['lm_device'] = 'tablet'
+        response = self.client.get('/pos/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'touch-pos')
+        self.assertContains(response, 'pos-fixed')
+        self.assertContains(response, 'touch-cols')
+        self.assertContains(response, 'Registrar orden')
+
+    def test_desktop_home_keeps_standard_layout(self):
+        self.client.cookies['lm_device'] = 'pc'
+        response = self.client.get('/pos/')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'touch-pos')
+        self.assertContains(response, 'pos-wrap')
+
+    def test_picker_offers_kiosk_app_and_apk_downloads(self):
+        response = self.client.get('/pos/device/')
+        self.assertContains(response, 'Lavamaster POS')
+        self.assertContains(response, '/pos/device/apk/')
+        apk = self.client.get('/pos/device/apk/')
+        self.assertEqual(apk.status_code, 200)
+        self.assertEqual(
+            apk['Content-Type'], 'application/vnd.android.package-archive',
+        )
+        self.assertGreater(len(apk.content), 1000)

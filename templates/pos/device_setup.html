@@ -28,6 +28,17 @@
         {% endif %}
     </form>
 </div>
+
+<div class="card" style="margin-top:1rem;max-width:900px;margin-left:auto;margin-right:auto">
+    <h2>📺 Pantalla completa (kiosco)</h2>
+    <p class="muted">Para usar la tablet sin barra de direcciones ni ajustes del navegador, instala la app <strong>Lavamaster POS</strong>.</p>
+    {% if pos_apk_available %}
+        <a class="btn btn-primary" href="{% url 'pos_app_apk' %}">⬇️ Descargar Lavamaster POS (APK)</a>
+    {% else %}
+        <span class="muted">APK todavía no disponible en este servidor.</span>
+    {% endif %}
+    <p class="muted" style="margin-top:.5rem">En la app, presiona <strong>Atrás</strong> para recargar, cambiar el servidor o salir.</p>
+</div>
 {% endblock %}
 
 {% block scripts %}
