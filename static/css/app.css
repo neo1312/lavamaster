@@ -427,6 +427,27 @@ table.data tr.cat-head td {
     from { opacity: 0; transform: translateY(16px) scale(.97); }
     to { opacity: 1; transform: none; }
 }
+/* POS "Agregar prenda / servicio": en tablet más grande y pegado arriba
+   para que el teclado en pantalla no lo tape. */
+#line-modal { overflow-y: auto; }
+#line-modal .modal { width: min(460px, 94vw); }
+@media (pointer: coarse), (max-width: 1024px) {
+    #line-modal {
+        align-items: flex-start;
+        padding-top: max(.6rem, env(safe-area-inset-top));
+    }
+    #line-modal .modal {
+        width: min(680px, 96vw);
+        max-height: calc(100vh - 1.2rem);
+        max-height: calc(100dvh - 1.2rem);
+        padding: 1.6rem 1.75rem;
+    }
+    #line-modal .modal-head h3 { font-size: 1.4rem; }
+    #line-modal label { font-size: .95rem; }
+    #line-modal select,
+    #line-modal input[type=text] { font-size: 1.2rem; padding: .8rem .9rem; }
+    #line-modal .modal-actions .btn { padding: .85rem 1.5rem; font-size: 1.05rem; }
+}
 
 /* ---------- Messages (Django) ---------- */
 .messages { list-style: none; padding: 0; margin: 0 0 1rem; }
