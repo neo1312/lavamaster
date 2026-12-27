@@ -13,6 +13,7 @@ from datetime import datetime
 INIT = b'\x1b\x40'          # ESC @  -> initialize
 ALIGN_LEFT = b'\x1b\x61\x00'
 CUT = b'\x1d\x56\x00'
+DRAWER_KICK = b'\x1b\x70\x00\x19\xfa'  # ESC p 0 25 250 -> abrir cajón (pin 2)
 
 LINE_WIDTH = 32             # 58mm paper, Font A
 MONEY_COL = 24
@@ -147,7 +148,10 @@ def build_ticket_bytes(data, cfg=None):
     """Return the full ESC/POS byte stream for a ticket (base64-ready)."""
     conf = ticket_config(cfg)
     text = format_ticket(data, **conf)
-    return INIT + ALIGN_LEFT + text.encode('cp437', errors='replace') + b'\n\n\n' + CUT
+    return (
+        INIT + ALIGN_LEFT + text.encode('cp437', errors='replace')
+        + b'\n\n\n' + DRAWER_KICK + CUT
+    )
 
 
 def build_test_ticket_bytes(cfg=None):

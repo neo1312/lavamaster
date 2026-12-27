@@ -46,6 +46,7 @@ POLL_INTERVAL = 5
 INIT = b"\x1b\x40"
 ALIGN_LEFT = b"\x1b\x61\x00"
 CUT = b"\x1d\x56\x00"
+DRAWER_KICK = b"\x1b\x70\x00\x19\xfa"  # ESC p 0 25 250 -> abrir cajón (pin 2)
 
 
 def load_config():
@@ -227,7 +228,7 @@ def _print_raw_lp(raw, printer_name):
 
 def print_ticket_text(text, printer_name):
     raw = INIT + ALIGN_LEFT + text.encode("cp437", errors="replace")
-    raw += b"\n\n\n" + CUT
+    raw += b"\n\n\n" + DRAWER_KICK + CUT
     print_raw(raw, printer_name)
 
 
