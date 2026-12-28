@@ -542,7 +542,7 @@ class TabletPrintQueueTests(TestCase):
 
     def test_queue_target_follows_device_cookie(self):
         from orders.models import PrintJob
-        self.client.cookies['lm_device'] = 'tablet'
+        self.client.cookies['lm_device_80'] = 'tablet'
         job = PrintJob.objects.get(job_id=self._queue().json()['job_id'])
         self.assertEqual(job.target, 'tablet')
 
@@ -642,7 +642,7 @@ class TabletPrintQueueTests(TestCase):
         self.assertTrue(any(n.endswith('poller.py') for n in names))
 
     def test_ticket_pages_show_sucursal(self):
-        self.client.cookies['lm_device'] = 'pc'
+        self.client.cookies['lm_device_80'] = 'pc'
         detail = self.client.get('/pos/orders/%d/' % self.order.pk)
         self.assertContains(detail, 'SUC 1 · 000001')
         ticket = self.client.get('/pos/orders/%d/ticket/' % self.order.pk)
@@ -709,7 +709,7 @@ class DeviceModeTests(TestCase):
             'mode': 'tablet', 'next': '/pos/orders/',
         })
         self.assertRedirects(response, '/pos/orders/')
-        self.assertEqual(self.client.cookies['lm_device'].value, 'tablet')
+        self.assertEqual(self.client.cookies['lm_device_80'].value, 'tablet')
         home = self.client.get('/pos/')
         self.assertEqual(home.status_code, 200)
         self.assertContains(home, 'touch-mode')
@@ -717,14 +717,14 @@ class DeviceModeTests(TestCase):
         self.assertContains(orders, 'touch-mode')
 
     def test_pc_mode_has_no_touch_class(self):
-        self.client.cookies['lm_device'] = 'pc'
+        self.client.cookies['lm_device_80'] = 'pc'
         response = self.client.get('/pos/')
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, '<body class="touch-mode')
         self.assertNotContains(response, 'touch-pos')
 
     def test_touch_mode_order_detail(self):
-        self.client.cookies['lm_device'] = 'tablet'
+        self.client.cookies['lm_device_80'] = 'tablet'
         cat = ServiceCategory.objects.create(name='Lavado', emoji='🧺')
         st = ServiceType.objects.create(
             name='Lavado', category=cat, unit='kg',
@@ -748,12 +748,29 @@ class DeviceModeTests(TestCase):
             'mode': 'tablet', 'next': '//evil.example/',
         })
         self.assertRedirects(response, '/pos/')
-        self.assertEqual(self.client.cookies['lm_device'].value, 'tablet')
+        self.assertEqual(self.client.cookies['lm_device_80'].value, 'tablet')
 
     def test_picker_rejects_invalid_mode(self):
         response = self.client.post('/pos/device/', {'mode': 'toaster'})
         self.assertRedirects(response, '/pos/device/')
-        self.assertNotIn('lm_device', self.client.cookies)
+        self.assertNotIn('lm_device_80', self.client.cookies)
+
+    def test_device_cookie_is_scoped_per_port(self):
+        from django.test import override_settings
+        with override_settings(ALLOWED_HOSTS=['5.75.162.179', 'testserver']):
+            self.client.cookies['lm_device_8085'] = 'tablet'
+            response = self.client.get('/pos/', HTTP_HOST='5.75.162.179:8089')
+            self.assertEqual(response.status_code, 302)
+            response = self.client.post(
+                '/pos/device/', {'mode': 'tablet'},
+                HTTP_HOST='5.75.162.179:8089',
+            )
+            self.assertIn('lm_device_8089', response.cookies)
+
+    def test_static_assets_are_cache_busted(self):
+        self.client.cookies['lm_device_80'] = 'pc'
+        response = self.client.get('/pos/')
+        self.assertContains(response, 'css/app.css?v=')
 
     def test_picker_suggests_tablet_for_android_ua(self):
         response = self.client.get(
@@ -772,7 +789,7 @@ class TouchLayoutTests(TestCase):
         PrinterConfig.objects.create(target='pc', store_name='LAVA')
 
     def test_touch_home_uses_fixed_one_screen_layout(self):
-        self.client.cookies['lm_device'] = 'tablet'
+        self.client.cookies['lm_device_80'] = 'tablet'
         response = self.client.get('/pos/')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'touch-pos')
@@ -790,7 +807,7 @@ class TouchLayoutTests(TestCase):
         self.assertContains(response, 'id="payment-amount" value="0.00"')
 
     def test_desktop_home_keeps_standard_layout(self):
-        self.client.cookies['lm_device'] = 'pc'
+        self.client.cookies['lm_device_80'] = 'pc'
         response = self.client.get('/pos/')
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'touch-pos')

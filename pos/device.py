@@ -20,9 +20,17 @@ VALID_DEVICES = (DEVICE_TABLET, DEVICE_PC)
 COOKIE_MAX_AGE = 60 * 60 * 24 * 730  # 2 años
 
 
+def device_cookie_name(request):
+    """Cookie por instancia (puerto): las cookies son por host, no por puerto,
+    y 8085/8086/8089 comparten host, así que cada stack necesita su nombre."""
+    host = request.get_host()
+    port = host.rsplit(':', 1)[1] if ':' in host else request.get_port()
+    return f'{DEVICE_COOKIE}_{port}'
+
+
 def get_device_mode(request):
     """Modo elegido en ESTE dispositivo ('' si todavía no se elige)."""
-    mode = request.COOKIES.get(DEVICE_COOKIE, '')
+    mode = request.COOKIES.get(device_cookie_name(request), '')
     return mode if mode in VALID_DEVICES else ''
 
 
@@ -49,12 +57,14 @@ def suggest_device(request):
     return DEVICE_PC
 
 
-def set_device_cookie(response, mode):
+def set_device_cookie(response, request, mode):
     if mode in VALID_DEVICES:
         response.set_cookie(
-            DEVICE_COOKIE, mode, max_age=COOKIE_MAX_AGE,
+            device_cookie_name(request), mode, max_age=COOKIE_MAX_AGE,
             samesite='Lax', path='/',
         )
+    # Limpia la cookie vieja compartida entre stacks (host sin puerto).
+    response.delete_cookie(DEVICE_COOKIE, path='/')
     return response
 
 

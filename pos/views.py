@@ -295,7 +295,7 @@ def pos_device_setup(request):
             messages.error(request, 'Selecciona Tablet o PC.')
             return redirect('pos_device_setup')
         response = redirect(next_url or 'pos_home')
-        return set_device_cookie(response, mode)
+        return set_device_cookie(response, request, mode)
     return render(request, 'pos/device_setup.html', {
         'next': next_url,
         'suggested': suggest_device(request),

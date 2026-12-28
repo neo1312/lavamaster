@@ -1,4 +1,4 @@
-{% load static %}
+{% load static pos_extras %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -8,8 +8,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'css/app.css' %}">
-    <link rel="icon" type="image/svg+xml" href="{% static 'img/logo.svg' %}">
+    <link rel="stylesheet" href="{% static_v 'css/app.css' %}">
+    <link rel="icon" type="image/svg+xml" href="{% static_v 'img/logo.svg' %}">
     {% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -40,7 +40,7 @@
 
     <footer class="site-footer no-print">Licencia SAS 2026</footer>
 
-    <script src="{% static 'js/app.js' %}"></script>
+    <script src="{% static_v 'js/app.js' %}"></script>
     <script>
     (function () {
         const el = document.getElementById('header-clock');

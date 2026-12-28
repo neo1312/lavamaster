@@ -226,7 +226,7 @@ class PrinterWizardTests(TestCase):
             'promo_message': 'Promo',
         })
         self.assertRedirects(response, '/erp/settings/?printer=ready')
-        self.assertEqual(self.client.cookies['lm_device'].value, 'tablet')
+        self.assertEqual(self.client.cookies['lm_device_80'].value, 'tablet')
         cfg = PrinterConfig.objects.get()
         self.assertEqual(cfg.target, 'tablet')
         self.assertEqual(cfg.sucursal_id, 1)
@@ -246,7 +246,7 @@ class PrinterWizardTests(TestCase):
             'target': 'pc',
             'store_name': 'LAVA PC',
         })
-        self.assertEqual(self.client.cookies['lm_device'].value, 'pc')
+        self.assertEqual(self.client.cookies['lm_device_80'].value, 'pc')
         cfg = PrinterConfig.objects.get()
         self.assertEqual(cfg.target, 'pc')
         self.assertEqual(cfg.sucursal_id, 1)

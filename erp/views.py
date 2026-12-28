@@ -436,7 +436,7 @@ def settings_page(request):
             messages.success(request, 'Impresora configurada ✅')
             response = redirect(f"{reverse('erp_settings')}?printer=ready")
             from pos.device import set_device_cookie
-            return set_device_cookie(response, target)
+            return set_device_cookie(response, request, target)
 
         if action == 'printer_update':
             if not cfg:
