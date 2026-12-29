@@ -359,6 +359,21 @@ def customers(request):
     })
 
 
+def _validate_sucursal_id(raw, exclude_pk=None):
+    from pos.models import PrinterConfig
+
+    raw = str(raw or '').strip()
+    if not raw.isdigit() or int(raw) < 1:
+        return None, 'El número de sucursal debe ser un entero positivo.'
+    value = int(raw)
+    qs = PrinterConfig.objects.filter(sucursal_id=value)
+    if exclude_pk is not None:
+        qs = qs.exclude(pk=exclude_pk)
+    if qs.exists():
+        return None, 'Ese número de sucursal ya está en uso.'
+    return value, None
+
+
 DELIVERY_SETTINGS_KEYS = ('delivery_urgent_days', 'delivery_soon_days')
 APK_PATH = Path(settings.BASE_DIR) / 'static' / 'apk' / 'lavamaster-impresora.apk'
 POS_APK_PATH = Path(settings.BASE_DIR) / 'static' / 'apk' / 'lavamaster-pos.apk'
@@ -442,6 +457,14 @@ def settings_page(request):
             if not cfg:
                 messages.error(request, 'Primero configura la impresora con el asistente.')
                 return redirect('erp_settings')
+            branch_raw = request.POST.get('sucursal_id', '').strip()
+            branch = cfg.sucursal_id
+            if branch_raw:
+                branch, error = _validate_sucursal_id(branch_raw, exclude_pk=cfg.pk)
+                if error:
+                    messages.error(request, error)
+                    return redirect('erp_settings')
+            cfg.sucursal_id = branch
             cfg.store_name = request.POST.get('store_name', '').strip() or PrinterConfig.DEFAULT_STORE_NAME
             cfg.address = request.POST.get('address', '').strip()
             cfg.phone = request.POST.get('phone', '').strip()
@@ -475,6 +498,43 @@ def settings_page(request):
     return render(request, 'erp/settings.html', _settings_context(
         request, wizard_step=1,
     ))
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def store_info(request):
+    from pos.models import PrinterConfig
+
+    is_admin = request.user.is_superuser or request.user.role == User.Role.ADMIN
+    cfg = PrinterConfig.current()
+
+    if request.method == 'POST':
+        if not is_admin:
+            return redirect('pos_home')
+        if not cfg:
+            messages.error(request, 'Primero configura la tienda en Configuración.')
+            return redirect('store_info')
+
+        store_name = request.POST.get('store_name', '').strip() or PrinterConfig.DEFAULT_STORE_NAME
+        branch, error = _validate_sucursal_id(request.POST.get('sucursal_id'), exclude_pk=cfg.pk)
+        if error:
+            messages.error(request, error)
+            return redirect('store_info')
+
+        cfg.store_name = store_name
+        cfg.sucursal_id = branch
+        cfg.address = request.POST.get('address', '').strip()
+        cfg.phone = request.POST.get('phone', '').strip()
+        cfg.service_line = request.POST.get('service_line', '').strip()
+        cfg.promo_message = request.POST.get('promo_message', '').strip()
+        cfg.save()
+        messages.success(request, 'Datos de la tienda guardados 🏪')
+        return redirect('store_info')
+
+    return render(request, 'erp/store_info.html', {
+        'printer_config': cfg,
+        'is_admin': is_admin,
+    })
 
 
 PROMO_TYPES = ('percent', 'money', 'weight')

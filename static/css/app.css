@@ -68,18 +68,42 @@ a { color: var(--primary-dark); }
 }
 .nav-link:hover { background: rgba(255,255,255,.18); color: #fff; }
 .nav-link.active { background: #fff; color: var(--primary-dark); }
+.nav-user-menu { position: relative; margin-left: .75rem; }
 .nav-user {
     color: #e0f2fe;
     font-size: .85rem;
     font-weight: 700;
-    margin-left: .75rem;
+    font-family: inherit;
+    background: transparent;
+    border: none;
+    cursor: pointer;
     padding: .35rem .6rem;
     border-radius: 999px;
-    border-right: 1px solid rgba(255,255,255,.35);
     text-decoration: none;
     transition: background .15s, color .15s;
 }
 .nav-user:hover { background: rgba(255,255,255,.18); color: #fff; }
+.nav-user-dropdown {
+    position: absolute;
+    right: 0;
+    top: calc(100% + .4rem);
+    min-width: 190px;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    padding: .35rem;
+    z-index: 60;
+}
+.nav-user-dropdown a {
+    display: block;
+    padding: .55rem .75rem;
+    border-radius: 8px;
+    color: #1e293b;
+    font-size: .9rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+.nav-user-dropdown a:hover { background: #f1f5f9; }
 .nav-clock {
     color: #e0f2fe;
     font-size: .82rem;

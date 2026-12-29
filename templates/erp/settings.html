@@ -87,7 +87,7 @@
             <table class="data">
                 <tr><td>Servidor</td><td><code>{{ server_url }}</code></td></tr>
                 <tr><td>Token</td><td><code>{{ printer_config.token }}</code></td></tr>
-                <tr><td>Sucursal</td><td>{{ printer_config.sucursal_id }} (automática)</td></tr>
+                <tr><td>Sucursal</td><td>{{ printer_config.sucursal_id }}</td></tr>
                 <tr><td>Destino</td><td>{{ printer_config.get_target_display }}</td></tr>
                 <tr><td>Este dispositivo</td><td>{% if device_mode == 'tablet' %}📱 Tablet (Touch){% else %}💻 PC (Escritorio){% endif %} · <a href="{% url 'pos_device_setup' %}?next={% url 'erp_settings' %}">cambiar</a></td></tr>
             </table>
@@ -116,6 +116,8 @@
                 <input type="hidden" name="action" value="printer_update">
                 <label>Nombre del negocio</label>
                 <input type="text" name="store_name" value="{{ printer_config.store_name }}" required>
+                <label>Número de sucursal</label>
+                <input type="number" name="sucursal_id" min="1" value="{{ printer_config.sucursal_id }}" required>
                 <label>Dirección</label>
                 <input type="text" name="address" value="{{ printer_config.address }}">
                 <label>Teléfono</label>

@@ -82,6 +82,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    const userMenuBtn = document.getElementById('user-menu-toggle');
+    const userMenu = document.getElementById('user-menu');
+    if (userMenuBtn && userMenu) {
+        const closeUserMenu = () => {
+            userMenu.classList.add('hidden');
+            userMenuBtn.setAttribute('aria-expanded', 'false');
+        };
+        userMenuBtn.addEventListener('click', e => {
+            e.stopPropagation();
+            const closed = userMenu.classList.toggle('hidden');
+            userMenuBtn.setAttribute('aria-expanded', String(!closed));
+        });
+        document.addEventListener('click', e => {
+            if (!userMenu.contains(e.target) && e.target !== userMenuBtn) closeUserMenu();
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closeUserMenu();
+        });
+    }
+
     // En modo touch (tablet), al enfocar un campo con el teclado en pantalla
     // abierto, súbelo a la vista para que el teclado no lo tape.
     document.addEventListener('focusin', e => {

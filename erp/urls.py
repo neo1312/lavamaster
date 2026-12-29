@@ -9,5 +9,6 @@ urlpatterns = [
     path('erp/service-types/', views.service_types, name='erp_service_types'),
     path('erp/customers/', views.customers, name='erp_customers'),
     path('erp/settings/', views.settings_page, name='erp_settings'),
+    path('tienda/', views.store_info, name='store_info'),
     path('erp/promos/', views.promos, name='erp_promos'),
 ]

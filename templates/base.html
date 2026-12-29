@@ -18,7 +18,15 @@
         <a class="brand" href="{% url 'home' %}">Lavamaster</a>
         <nav>
             <span class="nav-clock" id="header-clock"></span>
-            <a class="nav-user" href="{% url 'password_change' %}">{{ user.get_full_name|default:user.username }}</a>
+            <div class="nav-user-menu">
+                <button type="button" class="nav-user" id="user-menu-toggle" aria-haspopup="true" aria-expanded="false">
+                    {{ user.get_full_name|default:user.username }} ▾
+                </button>
+                <div class="nav-user-dropdown hidden" id="user-menu">
+                    <a href="{% url 'password_change' %}">🔒 Cambiar contraseña</a>
+                    <a href="{% url 'store_info' %}">🏪 Datos de la tienda</a>
+                </div>
+            </div>
             <form method="post" action="{% url 'logout' %}">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-muted btn-sm">Salir</button>
