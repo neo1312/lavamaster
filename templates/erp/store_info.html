@@ -16,66 +16,35 @@
         {% endif %}
     </div>
 {% elif is_admin %}
-    <div class="grid-2">
-        <div class="card" id="datos-tienda" style="scroll-margin-top:90px">
-            <h2>🏪 Datos de la tienda</h2>
-            <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="store_update">
-                <label>Nombre del negocio</label>
-                <input type="text" name="store_name" value="{{ printer_config.store_name }}" required>
+    <div class="card" style="max-width:640px">
+        <form method="post">
+            {% csrf_token %}
+            <label>Nombre del negocio</label>
+            <input type="text" name="store_name" value="{{ printer_config.store_name }}" required>
 
-                <label>Número de sucursal</label>
-                <input type="number" name="sucursal_id" min="1" value="{{ printer_config.sucursal_id }}" required>
+            <label>Número de sucursal</label>
+            <input type="number" name="sucursal_id" min="1" value="{{ printer_config.sucursal_id }}" required>
 
-                <label>Dirección</label>
-                <input type="text" name="address" value="{{ printer_config.address }}">
+            <label>Dirección</label>
+            <input type="text" name="address" value="{{ printer_config.address }}">
 
-                <label>Teléfono</label>
-                <input type="text" name="phone" value="{{ printer_config.phone }}">
+            <label>Teléfono</label>
+            <input type="text" name="phone" value="{{ printer_config.phone }}">
 
-                <div style="margin-top:1.2rem">
-                    <button type="submit" class="btn btn-success">Guardar tienda 🏪</button>
-                </div>
-            </form>
-        </div>
-
-        <div class="card" id="datos-ticket" style="scroll-margin-top:90px">
-            <h2>🧾 Datos del ticket</h2>
-            <p class="muted">Estos textos aparecen en el pie del ticket.</p>
-            <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="ticket_update">
-                <label>Línea de servicios (footer)</label>
-                <input type="text" name="service_line" value="{{ printer_config.service_line }}">
-
-                <label>Mensaje de promoción (footer)</label>
-                <input type="text" name="promo_message" value="{{ printer_config.promo_message }}">
-
-                <div style="margin-top:1.2rem">
-                    <button type="submit" class="btn btn-success">Guardar ticket 🧾</button>
-                </div>
-            </form>
-        </div>
+            <div style="margin-top:1.2rem">
+                <button type="submit" class="btn btn-success">Guardar tienda 🏪</button>
+            </div>
+        </form>
     </div>
 {% else %}
-    <div class="grid-2">
-        <div class="card" id="datos-tienda" style="scroll-margin-top:90px">
-            <h2>🏪 Datos de la tienda</h2>
-            <table class="data">
-                <tr><td>Nombre del negocio</td><td>{{ printer_config.store_name }}</td></tr>
-                <tr><td>Número de sucursal</td><td>{{ printer_config.sucursal_id }}</td></tr>
-                <tr><td>Dirección</td><td>{{ printer_config.address|default:'—' }}</td></tr>
-                <tr><td>Teléfono</td><td>{{ printer_config.phone|default:'—' }}</td></tr>
-            </table>
-        </div>
-        <div class="card" id="datos-ticket" style="scroll-margin-top:90px">
-            <h2>🧾 Datos del ticket</h2>
-            <table class="data">
-                <tr><td>Línea de servicios</td><td>{{ printer_config.service_line|default:'—' }}</td></tr>
-                <tr><td>Mensaje de promoción</td><td>{{ printer_config.promo_message|default:'—' }}</td></tr>
-            </table>
-        </div>
+    <div class="card" style="max-width:640px">
+        <p class="muted">Solo lectura.</p>
+        <table class="data">
+            <tr><td>Nombre del negocio</td><td>{{ printer_config.store_name }}</td></tr>
+            <tr><td>Número de sucursal</td><td>{{ printer_config.sucursal_id }}</td></tr>
+            <tr><td>Dirección</td><td>{{ printer_config.address|default:'—' }}</td></tr>
+            <tr><td>Teléfono</td><td>{{ printer_config.phone|default:'—' }}</td></tr>
+        </table>
     </div>
 {% endif %}
 {% endblock %}

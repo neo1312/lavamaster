@@ -515,14 +515,6 @@ def store_info(request):
             messages.error(request, 'Primero configura la tienda en Configuración.')
             return redirect('store_info')
 
-        action = request.POST.get('action', 'store_update')
-        if action == 'ticket_update':
-            cfg.service_line = request.POST.get('service_line', '').strip()
-            cfg.promo_message = request.POST.get('promo_message', '').strip()
-            cfg.save()
-            messages.success(request, 'Datos del ticket guardados 🧾')
-            return redirect('store_info')
-
         store_name = request.POST.get('store_name', '').strip() or PrinterConfig.DEFAULT_STORE_NAME
         branch, error = _validate_sucursal_id(request.POST.get('sucursal_id'), exclude_pk=cfg.pk)
         if error:
@@ -538,6 +530,33 @@ def store_info(request):
         return redirect('store_info')
 
     return render(request, 'erp/store_info.html', {
+        'printer_config': cfg,
+        'is_admin': is_admin,
+    })
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def ticket_settings(request):
+    from pos.models import PrinterConfig
+
+    is_admin = request.user.is_superuser or request.user.role == User.Role.ADMIN
+    cfg = PrinterConfig.current()
+
+    if request.method == 'POST':
+        if not is_admin:
+            return redirect('pos_home')
+        if not cfg:
+            messages.error(request, 'Primero configura la tienda en Configuración.')
+            return redirect('ticket_settings')
+
+        cfg.service_line = request.POST.get('service_line', '').strip()
+        cfg.promo_message = request.POST.get('promo_message', '').strip()
+        cfg.save()
+        messages.success(request, 'Datos del ticket guardados 🧾')
+        return redirect('ticket_settings')
+
+    return render(request, 'erp/ticket_settings.html', {
         'printer_config': cfg,
         'is_admin': is_admin,
     })
