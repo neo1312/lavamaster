@@ -515,6 +515,14 @@ def store_info(request):
             messages.error(request, 'Primero configura la tienda en Configuración.')
             return redirect('store_info')
 
+        action = request.POST.get('action', 'store_update')
+        if action == 'ticket_update':
+            cfg.service_line = request.POST.get('service_line', '').strip()
+            cfg.promo_message = request.POST.get('promo_message', '').strip()
+            cfg.save()
+            messages.success(request, 'Datos del ticket guardados 🧾')
+            return redirect('store_info')
+
         store_name = request.POST.get('store_name', '').strip() or PrinterConfig.DEFAULT_STORE_NAME
         branch, error = _validate_sucursal_id(request.POST.get('sucursal_id'), exclude_pk=cfg.pk)
         if error:
@@ -525,8 +533,6 @@ def store_info(request):
         cfg.sucursal_id = branch
         cfg.address = request.POST.get('address', '').strip()
         cfg.phone = request.POST.get('phone', '').strip()
-        cfg.service_line = request.POST.get('service_line', '').strip()
-        cfg.promo_message = request.POST.get('promo_message', '').strip()
         cfg.save()
         messages.success(request, 'Datos de la tienda guardados 🏪')
         return redirect('store_info')
