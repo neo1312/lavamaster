@@ -73,9 +73,13 @@ a { color: var(--primary-dark); }
     font-size: .85rem;
     font-weight: 700;
     margin-left: .75rem;
-    padding-right: .5rem;
+    padding: .35rem .6rem;
+    border-radius: 999px;
     border-right: 1px solid rgba(255,255,255,.35);
+    text-decoration: none;
+    transition: background .15s, color .15s;
 }
+.nav-user:hover { background: rgba(255,255,255,.18); color: #fff; }
 .nav-clock {
     color: #e0f2fe;
     font-size: .82rem;
