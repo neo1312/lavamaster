@@ -15,7 +15,10 @@
 <body class="{% block body_class %}{% endblock %}">
     {% if user.is_authenticated %}
     <header class="navbar no-print">
-        <a class="brand" href="{% url 'home' %}">Lavamaster</a>
+        <a class="brand" href="{% url 'home' %}">
+            <span>Lavamaster</span>
+            <span class="brand-store">{{ store_name }}</span>
+        </a>
         <nav>
             <span class="nav-clock" id="header-clock"></span>
             <div class="nav-user-menu">
