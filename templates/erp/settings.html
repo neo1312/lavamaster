@@ -7,33 +7,25 @@
 </div>
 
 {% if not printer_config %}
-<div class="card" style="margin-bottom:1.2rem">
+<div class="card" style="margin-bottom:1.2rem;max-width:640px">
     <h2>🖨️ Configurar impresora térmica</h2>
-    <p class="muted">Opcional. Configura la impresora para generar tickets y descargar el <code>config.ini</code> o el token.</p>
+    <p class="muted">Opcional. Elige el destino de impresión; los datos de la tienda y del ticket se editan en sus propias secciones.</p>
     <form method="post">
         {% csrf_token %}
-        <input type="hidden" name="action" value="printer_update">
+        <input type="hidden" name="action" value="printer_create">
         <label>Destino de impresión</label>
         <select name="target">
             <option value="pc">💻 PC (Windows / Linux)</option>
             <option value="tablet">📱 Tablet Android</option>
         </select>
-        <label>ID de sucursal (automático)</label>
-        <input type="number" name="sucursal_id" min="1" value="{{ next_sucursal_id }}" required>
-        <label>Nombre del negocio</label>
-        <input type="text" name="store_name" value="{{ wizard_defaults.store_name }}" required>
-        <label>Dirección</label>
-        <input type="text" name="address" value="{{ wizard_defaults.address }}">
-        <label>Teléfono</label>
-        <input type="text" name="phone" value="{{ wizard_defaults.phone }}">
-        <label>Línea de servicios (footer)</label>
-        <input type="text" name="service_line" value="{{ wizard_defaults.service_line }}">
-        <label>Mensaje de promoción (footer)</label>
-        <input type="text" name="promo_message" value="{{ wizard_defaults.promo_message }}">
         <div style="margin-top:1.2rem">
-            <button type="submit" class="btn btn-success">Guardar impresora 🖨️</button>
+            <button type="submit" class="btn btn-success">Configurar impresora 🖨️</button>
         </div>
     </form>
+    <p style="margin-top:1rem">
+        <a class="btn btn-ghost" href="{% url 'store_info' %}">🏪 Datos de la tienda</a>
+        <a class="btn btn-ghost" href="{% url 'ticket_settings' %}">🧾 Datos del ticket</a>
+    </p>
 </div>
 {% else %}
 <div class="card" style="margin-bottom:1.2rem">
@@ -82,26 +74,20 @@
         </div>
 
         <div>
-            <h3>Datos del ticket</h3>
-            <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="printer_update">
-                <label>Nombre del negocio</label>
-                <input type="text" name="store_name" value="{{ printer_config.store_name }}" required>
-                <label>Número de sucursal</label>
-                <input type="number" name="sucursal_id" min="1" value="{{ printer_config.sucursal_id }}" required>
-                <label>Dirección</label>
-                <input type="text" name="address" value="{{ printer_config.address }}">
-                <label>Teléfono</label>
-                <input type="text" name="phone" value="{{ printer_config.phone }}">
-                <label>Línea de servicios (footer)</label>
-                <input type="text" name="service_line" value="{{ printer_config.service_line }}">
-                <label>Mensaje de promoción (footer)</label>
-                <input type="text" name="promo_message" value="{{ printer_config.promo_message }}">
-                <div style="margin-top:1rem">
-                    <button type="submit" class="btn btn-success">Guardar 🖨️</button>
-                </div>
-            </form>
+            <h3>Datos de la tienda y del ticket</h3>
+            <p class="muted">Estos datos se editan en sus propias secciones.</p>
+            <table class="data">
+                <tr><td>Nombre del negocio</td><td>{{ printer_config.store_name }}</td></tr>
+                <tr><td>Sucursal</td><td>{{ printer_config.sucursal_id }}</td></tr>
+                <tr><td>Dirección</td><td>{{ printer_config.address|default:'—' }}</td></tr>
+                <tr><td>Teléfono</td><td>{{ printer_config.phone|default:'—' }}</td></tr>
+                <tr><td>Línea de servicios</td><td>{{ printer_config.service_line|default:'—' }}</td></tr>
+                <tr><td>Mensaje de promoción</td><td>{{ printer_config.promo_message|default:'—' }}</td></tr>
+            </table>
+            <p style="margin-top:1rem">
+                <a class="btn btn-ghost" href="{% url 'store_info' %}">🏪 Datos de la tienda</a>
+                <a class="btn btn-ghost" href="{% url 'ticket_settings' %}">🧾 Datos del ticket</a>
+            </p>
         </div>
     </div>
 </div>

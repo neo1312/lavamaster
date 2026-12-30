@@ -204,12 +204,14 @@ class PrinterWizardTests(TestCase):
         self.assertContains(response, 'Configurar impresora térmica')
         self.assertFalse(PrinterConfig.objects.exists())
 
-    def test_printer_setup_shows_auto_sucursal(self):
+    def test_printer_setup_links_to_store_and_ticket(self):
         self.client.force_login(self.admin)
         response = self.client.get('/erp/settings/')
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'value="1"')
+        self.assertContains(response, 'Configurar impresora térmica')
         self.assertContains(response, 'value="tablet"')
+        self.assertContains(response, '/tienda/')
+        self.assertContains(response, '/tienda/ticket/')
 
     def test_printer_save_creates_tablet_config(self):
         from pos.models import PrinterConfig

@@ -436,6 +436,23 @@ def settings_page(request):
             messages.success(request, 'Modo del dispositivo guardado 📱')
             return redirect('erp_settings')
 
+        if action == 'printer_create':
+            if cfg:
+                messages.error(request, 'La impresora ya está configurada.')
+                return redirect('erp_settings')
+            target = request.POST.get('target', PrinterConfig.TARGET_PC)
+            if target not in dict(PrinterConfig.TARGETS):
+                target = PrinterConfig.TARGET_PC
+            PrinterConfig.objects.create(
+                target=target,
+                store_name=PrinterConfig.DEFAULT_STORE_NAME,
+                phone=PrinterConfig.DEFAULT_PHONE,
+                service_line=PrinterConfig.DEFAULT_SERVICE_LINE,
+                promo_message=PrinterConfig.DEFAULT_PROMO_MESSAGE,
+            )
+            messages.success(request, 'Impresora configurada ✅')
+            return redirect(f"{reverse('erp_settings')}?printer=ready")
+
         if action == 'printer_update':
             branch_raw = request.POST.get('sucursal_id', '').strip()
             if not cfg:
