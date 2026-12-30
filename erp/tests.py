@@ -204,20 +204,18 @@ class PrinterWizardTests(TestCase):
         self.assertContains(response, 'Configurar impresora térmica')
         self.assertFalse(PrinterConfig.objects.exists())
 
-    def test_wizard_step_two_shows_auto_sucursal(self):
+    def test_printer_setup_shows_auto_sucursal(self):
         self.client.force_login(self.admin)
-        response = self.client.post('/erp/settings/', {
-            'action': 'printer_wizard_target', 'target': 'tablet',
-        })
+        response = self.client.get('/erp/settings/')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'value="1"')
         self.assertContains(response, 'value="tablet"')
 
-    def test_wizard_save_creates_tablet_config(self):
+    def test_printer_save_creates_tablet_config(self):
         from pos.models import PrinterConfig
         self.client.force_login(self.admin)
         response = self.client.post('/erp/settings/', {
-            'action': 'printer_wizard_save',
+            'action': 'printer_update',
             'target': 'tablet',
             'store_name': 'LAVAMASTER CENTRO',
             'address': 'Av. Juarez 123',
@@ -226,7 +224,6 @@ class PrinterWizardTests(TestCase):
             'promo_message': 'Promo',
         })
         self.assertRedirects(response, '/erp/settings/?printer=ready')
-        self.assertEqual(self.client.cookies['lm_device_80'].value, 'tablet')
         cfg = PrinterConfig.objects.get()
         self.assertEqual(cfg.target, 'tablet')
         self.assertEqual(cfg.sucursal_id, 1)
@@ -238,20 +235,28 @@ class PrinterWizardTests(TestCase):
         self.assertContains(page, cfg.token)
         self.assertContains(page, 'Lavamaster Impresora')
 
-    def test_wizard_save_pc_shows_zip(self):
+    def test_printer_save_pc_shows_zip(self):
         from pos.models import PrinterConfig
         self.client.force_login(self.admin)
         self.client.post('/erp/settings/', {
-            'action': 'printer_wizard_save',
+            'action': 'printer_update',
             'target': 'pc',
             'store_name': 'LAVA PC',
         })
-        self.assertEqual(self.client.cookies['lm_device_80'].value, 'pc')
         cfg = PrinterConfig.objects.get()
         self.assertEqual(cfg.target, 'pc')
         self.assertEqual(cfg.sucursal_id, 1)
         page = self.client.get('/erp/settings/')
         self.assertContains(page, 'impresor-ticket.zip')
+
+    def test_device_mode_setting_saved(self):
+        from erp.models import SystemSetting
+        self.client.force_login(self.admin)
+        response = self.client.post('/erp/settings/', {
+            'action': 'device_mode', 'device_mode': 'tablet',
+        })
+        self.assertRedirects(response, '/erp/settings/')
+        self.assertEqual(SystemSetting.get('device_mode'), 'tablet')
 
     def test_next_sucursal_increments(self):
         from pos.models import PrinterConfig

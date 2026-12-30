@@ -8,28 +8,21 @@
     {% endif %}
 </div>
 
-{% if not printer_config %}
-    <div class="card" style="max-width:640px">
-        <p class="muted">La tienda todavía no está configurada.</p>
-        {% if is_admin %}
-            <a href="{% url 'erp_settings' %}" class="btn btn-primary">Ir a Configuración →</a>
-        {% endif %}
-    </div>
-{% elif is_admin %}
+{% if is_admin %}
     <div class="card" style="max-width:640px">
         <form method="post">
             {% csrf_token %}
             <label>Nombre del negocio</label>
-            <input type="text" name="store_name" value="{{ printer_config.store_name }}" required>
+            <input type="text" name="store_name" value="{{ store_values.store_name }}" required>
 
             <label>Número de sucursal</label>
-            <input type="number" name="sucursal_id" min="1" value="{{ printer_config.sucursal_id }}" required>
+            <input type="number" name="sucursal_id" min="1" value="{{ store_values.sucursal_id }}" required>
 
             <label>Dirección</label>
-            <input type="text" name="address" value="{{ printer_config.address }}">
+            <input type="text" name="address" value="{{ store_values.address }}">
 
             <label>Teléfono</label>
-            <input type="text" name="phone" value="{{ printer_config.phone }}">
+            <input type="text" name="phone" value="{{ store_values.phone }}">
 
             <div style="margin-top:1.2rem">
                 <button type="submit" class="btn btn-success">Guardar tienda 🏪</button>
@@ -40,10 +33,10 @@
     <div class="card" style="max-width:640px">
         <p class="muted">Solo lectura.</p>
         <table class="data">
-            <tr><td>Nombre del negocio</td><td>{{ printer_config.store_name }}</td></tr>
-            <tr><td>Número de sucursal</td><td>{{ printer_config.sucursal_id }}</td></tr>
-            <tr><td>Dirección</td><td>{{ printer_config.address|default:'—' }}</td></tr>
-            <tr><td>Teléfono</td><td>{{ printer_config.phone|default:'—' }}</td></tr>
+            <tr><td>Nombre del negocio</td><td>{{ store_values.store_name }}</td></tr>
+            <tr><td>Número de sucursal</td><td>{{ store_values.sucursal_id }}</td></tr>
+            <tr><td>Dirección</td><td>{{ store_values.address|default:'—' }}</td></tr>
+            <tr><td>Teléfono</td><td>{{ store_values.phone|default:'—' }}</td></tr>
         </table>
     </div>
 {% endif %}

@@ -691,11 +691,11 @@ class DeviceModeTests(TestCase):
             target=PrinterConfig.TARGET_PC, store_name='LAVAMASTER TEST',
         )
 
-    def test_pos_redirects_to_picker_without_cookie(self):
+    def test_pos_does_not_force_picker_without_cookie(self):
         response = self.client.get('/pos/')
-        self.assertRedirects(response, '/pos/device/?next=/pos/')
+        self.assertEqual(response.status_code, 200)
         response = self.client.get('/pos/orders/')
-        self.assertRedirects(response, '/pos/device/?next=/pos/orders/')
+        self.assertEqual(response.status_code, 200)
 
     def test_picker_page_shows_options(self):
         response = self.client.get('/pos/device/')
@@ -760,7 +760,8 @@ class DeviceModeTests(TestCase):
         with override_settings(ALLOWED_HOSTS=['5.75.162.179', 'testserver']):
             self.client.cookies['lm_device_8085'] = 'tablet'
             response = self.client.get('/pos/', HTTP_HOST='5.75.162.179:8089')
-            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotContains(response, '<body class="touch-mode')
             response = self.client.post(
                 '/pos/device/', {'mode': 'tablet'},
                 HTTP_HOST='5.75.162.179:8089',

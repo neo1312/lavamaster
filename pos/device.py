@@ -34,8 +34,19 @@ def get_device_mode(request):
     return mode if mode in VALID_DEVICES else ''
 
 
+def system_device_mode():
+    """Modo configurado para la instancia en Configuración ('' si no se ha definido)."""
+    from erp.models import SystemSetting
+
+    mode = SystemSetting.get('device_mode', '')
+    return mode if mode in VALID_DEVICES else ''
+
+
 def effective_device_mode(request):
-    """Modo del dispositivo; si no hay cookie usa el destino de la config."""
+    """Modo del sistema; si no hay ajuste usa cookie o destino de la config."""
+    mode = system_device_mode()
+    if mode:
+        return mode
     mode = get_device_mode(request)
     if mode:
         return mode
@@ -69,16 +80,5 @@ def set_device_cookie(response, request, mode):
 
 
 def require_device(view):
-    """Si la instancia ya tiene impresora configurada y este dispositivo aún
-    no eligió modo, mándalo al selector de dispositivo (solo GET)."""
-    @wraps(view)
-    def wrapper(request, *args, **kwargs):
-        if (
-            request.method == 'GET'
-            and PrinterConfig.current()
-            and not device_chosen(request)
-        ):
-            next_url = quote(request.get_full_path(), safe='/')
-            return redirect(f"{reverse('pos_device_setup')}?next={next_url}")
-        return view(request, *args, **kwargs)
-    return wrapper
+    """Compatibilidad: el modo del dispositivo ya no exige configuración inicial."""
+    return view

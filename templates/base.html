@@ -21,14 +21,22 @@
         </a>
         <nav>
             <span class="nav-clock" id="header-clock"></span>
+            <div class="nav-gear-menu">
+                <button type="button" class="nav-gear" id="settings-menu-toggle" aria-label="Configuración" aria-haspopup="true" aria-expanded="false">⚙️</button>
+                <div class="nav-user-dropdown hidden" id="settings-menu">
+                    <a href="{% url 'store_info' %}">🏪 Datos de la tienda</a>
+                    <a href="{% url 'ticket_settings' %}">🧾 Datos del ticket</a>
+                    {% if user.is_superuser or user.role == 'admin' %}
+                        <a href="{% url 'erp_settings' %}">⚙️ Configuración</a>
+                    {% endif %}
+                </div>
+            </div>
             <div class="nav-user-menu">
                 <button type="button" class="nav-user" id="user-menu-toggle" aria-haspopup="true" aria-expanded="false">
                     {{ user.get_full_name|default:user.username }} ▾
                 </button>
                 <div class="nav-user-dropdown hidden" id="user-menu">
                     <a href="{% url 'password_change' %}">🔒 Cambiar contraseña</a>
-                    <a href="{% url 'store_info' %}">🏪 Datos de la tienda</a>
-                    <a href="{% url 'ticket_settings' %}">🧾 Datos del ticket</a>
                 </div>
             </div>
             <form method="post" action="{% url 'logout' %}">

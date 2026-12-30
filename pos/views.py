@@ -529,8 +529,8 @@ def _print_target():
 
 
 def _request_print_target(request):
-    """Destino de impresión según el modo del dispositivo (cookie)."""
-    mode = get_device_mode(request)
+    """Destino de impresión según el modo efectivo del dispositivo/sistema."""
+    mode = effective_device_mode(request)
     if mode in (PrintJob.TARGET_PC, PrintJob.TARGET_TABLET):
         return mode
     return _print_target()

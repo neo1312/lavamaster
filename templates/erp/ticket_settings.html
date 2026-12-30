@@ -8,23 +8,16 @@
     {% endif %}
 </div>
 
-{% if not printer_config %}
-    <div class="card" style="max-width:640px">
-        <p class="muted">La tienda todavía no está configurada.</p>
-        {% if is_admin %}
-            <a href="{% url 'erp_settings' %}" class="btn btn-primary">Ir a Configuración →</a>
-        {% endif %}
-    </div>
-{% elif is_admin %}
+{% if is_admin %}
     <div class="card" style="max-width:640px">
         <p class="muted">Estos textos aparecen en el pie del ticket.</p>
         <form method="post">
             {% csrf_token %}
             <label>Línea de servicios (footer)</label>
-            <input type="text" name="service_line" value="{{ printer_config.service_line }}">
+            <input type="text" name="service_line" value="{{ ticket_values.service_line }}">
 
             <label>Mensaje de promoción (footer)</label>
-            <input type="text" name="promo_message" value="{{ printer_config.promo_message }}">
+            <input type="text" name="promo_message" value="{{ ticket_values.promo_message }}">
 
             <div style="margin-top:1.2rem">
                 <button type="submit" class="btn btn-success">Guardar ticket 🧾</button>
@@ -35,8 +28,8 @@
     <div class="card" style="max-width:640px">
         <p class="muted">Solo lectura.</p>
         <table class="data">
-            <tr><td>Línea de servicios</td><td>{{ printer_config.service_line|default:'—' }}</td></tr>
-            <tr><td>Mensaje de promoción</td><td>{{ printer_config.promo_message|default:'—' }}</td></tr>
+            <tr><td>Línea de servicios</td><td>{{ ticket_values.service_line|default:'—' }}</td></tr>
+            <tr><td>Mensaje de promoción</td><td>{{ ticket_values.promo_message|default:'—' }}</td></tr>
         </table>
     </div>
 {% endif %}

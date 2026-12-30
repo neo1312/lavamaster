@@ -379,7 +379,7 @@ APK_PATH = Path(settings.BASE_DIR) / 'static' / 'apk' / 'lavamaster-impresora.ap
 POS_APK_PATH = Path(settings.BASE_DIR) / 'static' / 'apk' / 'lavamaster-pos.apk'
 
 
-def _settings_context(request, wizard_step=0, wizard_target=''):
+def _settings_context(request):
     from pos.device import effective_device_mode
     from pos.models import PrinterConfig
     threshold_rows = {
@@ -391,8 +391,6 @@ def _settings_context(request, wizard_step=0, wizard_target=''):
         'soon_days': threshold_rows.get('delivery_soon_days').value if threshold_rows.get('delivery_soon_days') else '3',
         'printer_config': cfg,
         'next_sucursal_id': cfg.sucursal_id if cfg else PrinterConfig.next_sucursal_id(),
-        'wizard_step': 0 if cfg else wizard_step,
-        'wizard_target': wizard_target,
         'printer_ready': request.GET.get('printer') == 'ready',
         'server_url': f'{request.scheme}://{request.get_host()}',
         'device_mode': effective_device_mode(request),
@@ -422,42 +420,46 @@ def settings_page(request):
     if request.method == 'POST':
         action = request.POST.get('action', '')
 
-        if action == 'printer_wizard_target':
-            target = request.POST.get('target', '')
-            if target not in dict(PrinterConfig.TARGETS):
-                messages.error(request, 'Selecciona si la impresora va en PC o en tablet.')
+        if action == 'device_mode':
+            mode = request.POST.get('device_mode', '')
+            if mode not in ('pc', 'tablet'):
+                messages.error(request, 'Selecciona Escritorio o Touch.')
                 return redirect('erp_settings')
-            return render(request, 'erp/settings.html', _settings_context(
-                request, wizard_step=2, wizard_target=target,
-            ))
-
-        if action == 'printer_wizard_save':
-            if cfg:
-                messages.error(request, 'La impresora ya está configurada.')
-                return redirect('erp_settings')
-            target = request.POST.get('target', '')
-            if target not in dict(PrinterConfig.TARGETS):
-                messages.error(request, 'Selecciona si la impresora va en PC o en tablet.')
-                return redirect('erp_settings')
-            store_name = request.POST.get('store_name', '').strip() or PrinterConfig.DEFAULT_STORE_NAME
-            PrinterConfig.objects.create(
-                target=target,
-                store_name=store_name,
-                address=request.POST.get('address', '').strip(),
-                phone=request.POST.get('phone', '').strip(),
-                service_line=request.POST.get('service_line', '').strip(),
-                promo_message=request.POST.get('promo_message', '').strip(),
+            SystemSetting.objects.update_or_create(
+                key='device_mode',
+                defaults={
+                    'value': mode,
+                    'label': 'Modo del dispositivo',
+                    'hint': 'Interfaz y destino de impresión por defecto',
+                },
             )
-            messages.success(request, 'Impresora configurada ✅')
-            response = redirect(f"{reverse('erp_settings')}?printer=ready")
-            from pos.device import set_device_cookie
-            return set_device_cookie(response, request, target)
+            messages.success(request, 'Modo del dispositivo guardado 📱')
+            return redirect('erp_settings')
 
         if action == 'printer_update':
-            if not cfg:
-                messages.error(request, 'Primero configura la impresora con el asistente.')
-                return redirect('erp_settings')
             branch_raw = request.POST.get('sucursal_id', '').strip()
+            if not cfg:
+                target = request.POST.get('target', PrinterConfig.TARGET_PC)
+                if target not in dict(PrinterConfig.TARGETS):
+                    target = PrinterConfig.TARGET_PC
+                branch = PrinterConfig.next_sucursal_id()
+                if branch_raw:
+                    branch, error = _validate_sucursal_id(branch_raw)
+                    if error:
+                        messages.error(request, error)
+                        return redirect('erp_settings')
+                PrinterConfig.objects.create(
+                    target=target,
+                    sucursal_id=branch,
+                    store_name=request.POST.get('store_name', '').strip() or PrinterConfig.DEFAULT_STORE_NAME,
+                    address=request.POST.get('address', '').strip(),
+                    phone=request.POST.get('phone', '').strip(),
+                    service_line=request.POST.get('service_line', '').strip(),
+                    promo_message=request.POST.get('promo_message', '').strip(),
+                )
+                messages.success(request, 'Impresora configurada ✅')
+                return redirect(f"{reverse('erp_settings')}?printer=ready")
+
             branch = cfg.sucursal_id
             if branch_raw:
                 branch, error = _validate_sucursal_id(branch_raw, exclude_pk=cfg.pk)
@@ -495,9 +497,7 @@ def settings_page(request):
         messages.success(request, 'Intervalos de entrega guardados ⚙️')
         return redirect('erp_settings')
 
-    return render(request, 'erp/settings.html', _settings_context(
-        request, wizard_step=1,
-    ))
+    return render(request, 'erp/settings.html', _settings_context(request))
 
 
 @login_required
@@ -511,26 +511,57 @@ def store_info(request):
     if request.method == 'POST':
         if not is_admin:
             return redirect('pos_home')
-        if not cfg:
-            messages.error(request, 'Primero configura la tienda en Configuración.')
-            return redirect('store_info')
 
         store_name = request.POST.get('store_name', '').strip() or PrinterConfig.DEFAULT_STORE_NAME
-        branch, error = _validate_sucursal_id(request.POST.get('sucursal_id'), exclude_pk=cfg.pk)
+        if cfg:
+            branch, error = _validate_sucursal_id(request.POST.get('sucursal_id'), exclude_pk=cfg.pk)
+        else:
+            branch_raw = request.POST.get('sucursal_id', '').strip()
+            if branch_raw:
+                branch, error = _validate_sucursal_id(branch_raw)
+            else:
+                branch, error = PrinterConfig.next_sucursal_id(), None
         if error:
             messages.error(request, error)
             return redirect('store_info')
 
-        cfg.store_name = store_name
-        cfg.sucursal_id = branch
-        cfg.address = request.POST.get('address', '').strip()
-        cfg.phone = request.POST.get('phone', '').strip()
-        cfg.save()
+        values = {
+            'store_name': store_name,
+            'sucursal_id': branch,
+            'address': request.POST.get('address', '').strip(),
+            'phone': request.POST.get('phone', '').strip(),
+        }
+        if cfg:
+            for key, value in values.items():
+                setattr(cfg, key, value)
+            cfg.save()
+        else:
+            PrinterConfig.objects.create(
+                target=PrinterConfig.TARGET_PC,
+                service_line=PrinterConfig.DEFAULT_SERVICE_LINE,
+                promo_message=PrinterConfig.DEFAULT_PROMO_MESSAGE,
+                **values,
+            )
         messages.success(request, 'Datos de la tienda guardados 🏪')
         return redirect('store_info')
 
+    if cfg:
+        values = {
+            'store_name': cfg.store_name,
+            'sucursal_id': cfg.sucursal_id,
+            'address': cfg.address,
+            'phone': cfg.phone,
+        }
+    else:
+        values = {
+            'store_name': PrinterConfig.DEFAULT_STORE_NAME,
+            'sucursal_id': PrinterConfig.next_sucursal_id(),
+            'address': '',
+            'phone': PrinterConfig.DEFAULT_PHONE,
+        }
     return render(request, 'erp/store_info.html', {
         'printer_config': cfg,
+        'store_values': values,
         'is_admin': is_admin,
     })
 
@@ -546,18 +577,37 @@ def ticket_settings(request):
     if request.method == 'POST':
         if not is_admin:
             return redirect('pos_home')
-        if not cfg:
-            messages.error(request, 'Primero configura la tienda en Configuración.')
-            return redirect('ticket_settings')
 
-        cfg.service_line = request.POST.get('service_line', '').strip()
-        cfg.promo_message = request.POST.get('promo_message', '').strip()
-        cfg.save()
+        service_line = request.POST.get('service_line', '').strip()
+        promo_message = request.POST.get('promo_message', '').strip()
+        if cfg:
+            cfg.service_line = service_line
+            cfg.promo_message = promo_message
+            cfg.save()
+        else:
+            PrinterConfig.objects.create(
+                target=PrinterConfig.TARGET_PC,
+                store_name=PrinterConfig.DEFAULT_STORE_NAME,
+                phone=PrinterConfig.DEFAULT_PHONE,
+                service_line=service_line,
+                promo_message=promo_message,
+            )
         messages.success(request, 'Datos del ticket guardados 🧾')
         return redirect('ticket_settings')
 
+    if cfg:
+        values = {
+            'service_line': cfg.service_line,
+            'promo_message': cfg.promo_message,
+        }
+    else:
+        values = {
+            'service_line': PrinterConfig.DEFAULT_SERVICE_LINE,
+            'promo_message': PrinterConfig.DEFAULT_PROMO_MESSAGE,
+        }
     return render(request, 'erp/ticket_settings.html', {
         'printer_config': cfg,
+        'ticket_values': values,
         'is_admin': is_admin,
     })
 

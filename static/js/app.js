@@ -82,23 +82,34 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    const userMenuBtn = document.getElementById('user-menu-toggle');
-    const userMenu = document.getElementById('user-menu');
-    if (userMenuBtn && userMenu) {
-        const closeUserMenu = () => {
-            userMenu.classList.add('hidden');
-            userMenuBtn.setAttribute('aria-expanded', 'false');
+    const dropdowns = [
+        ['user-menu-toggle', 'user-menu'],
+        ['settings-menu-toggle', 'settings-menu'],
+    ].map(([btnId, menuId]) => {
+        const btn = document.getElementById(btnId);
+        const menu = document.getElementById(menuId);
+        if (!btn || !menu) return null;
+        const close = () => {
+            menu.classList.add('hidden');
+            btn.setAttribute('aria-expanded', 'false');
         };
-        userMenuBtn.addEventListener('click', e => {
+        btn.addEventListener('click', e => {
             e.stopPropagation();
-            const closed = userMenu.classList.toggle('hidden');
-            userMenuBtn.setAttribute('aria-expanded', String(!closed));
+            dropdowns.forEach(d => { if (d && d.btn !== btn) d.close(); });
+            const closed = menu.classList.toggle('hidden');
+            btn.setAttribute('aria-expanded', String(!closed));
         });
+        return { btn, menu, close };
+    }).filter(Boolean);
+
+    if (dropdowns.length) {
         document.addEventListener('click', e => {
-            if (!userMenu.contains(e.target) && e.target !== userMenuBtn) closeUserMenu();
+            dropdowns.forEach(({ btn, menu, close }) => {
+                if (!menu.contains(e.target) && e.target !== btn) close();
+            });
         });
         document.addEventListener('keydown', e => {
-            if (e.key === 'Escape') closeUserMenu();
+            if (e.key === 'Escape') dropdowns.forEach(({ close }) => close());
         });
     }
 

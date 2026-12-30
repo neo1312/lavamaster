@@ -6,64 +6,36 @@
     <a href="{% url 'dashboard' %}" class="btn btn-ghost">← Dashboard</a>
 </div>
 
-{% if wizard_step == 1 %}
-<div class="card">
-    <h2>🖨️ Configurar impresora térmica y POS</h2>
-    <p class="muted">Primera configuración: elige cómo se usará <strong>este dispositivo</strong>. Con eso se configura la impresora y la interfaz del POS (touch para tablet, escritorio para PC) en este equipo.</p>
+{% if not printer_config %}
+<div class="card" style="margin-bottom:1.2rem">
+    <h2>🖨️ Configurar impresora térmica</h2>
+    <p class="muted">Opcional. Configura la impresora para generar tickets y descargar el <code>config.ini</code> o el token.</p>
     <form method="post">
         {% csrf_token %}
-        <input type="hidden" name="action" value="printer_wizard_target">
-        <label style="display:flex;gap:.6rem;align-items:center;margin-top:.8rem">
-            <input type="radio" name="target" value="pc" checked>
-            <span><strong>💻 PC (Escritorio)</strong> — interfaz normal con teclado/mouse; el poller local imprime en la impresora de la computadora.</span>
-        </label>
-        <label style="display:flex;gap:.6rem;align-items:center;margin-top:.4rem">
-            <input type="radio" name="target" value="tablet">
-            <span><strong>📱 Tablet Android (Touch)</strong> — interfaz touch de pantalla grande; la app de la tablet imprime por Bluetooth.</span>
-        </label>
-        <div style="margin-top:1.2rem">
-            <button type="submit" class="btn btn-primary">Continuar →</button>
-        </div>
-    </form>
-</div>
-
-{% elif wizard_step == 2 %}
-<div class="card">
-    <h2>🖨️ Configurar impresora — {{ wizard_target|capfirst }}</h2>
-    <p class="muted">Estos datos salen en el ticket. La sucursal se asigna automáticamente.</p>
-    <form method="post">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="printer_wizard_save">
-        <input type="hidden" name="target" value="{{ wizard_target }}">
-
+        <input type="hidden" name="action" value="printer_update">
+        <label>Destino de impresión</label>
+        <select name="target">
+            <option value="pc">💻 PC (Windows / Linux)</option>
+            <option value="tablet">📱 Tablet Android</option>
+        </select>
         <label>ID de sucursal (automático)</label>
-        <input type="text" value="{{ next_sucursal_id }}" disabled>
-
+        <input type="number" name="sucursal_id" min="1" value="{{ next_sucursal_id }}" required>
         <label>Nombre del negocio</label>
         <input type="text" name="store_name" value="{{ wizard_defaults.store_name }}" required>
-
         <label>Dirección</label>
         <input type="text" name="address" value="{{ wizard_defaults.address }}">
-
         <label>Teléfono</label>
         <input type="text" name="phone" value="{{ wizard_defaults.phone }}">
-
         <label>Línea de servicios (footer)</label>
         <input type="text" name="service_line" value="{{ wizard_defaults.service_line }}">
-
         <label>Mensaje de promoción (footer)</label>
         <input type="text" name="promo_message" value="{{ wizard_defaults.promo_message }}">
-
-        <div style="margin-top:1.2rem;display:flex;gap:.6rem">
-            <a href="{% url 'erp_settings' %}" class="btn btn-ghost">← Cambiar destino</a>
-            <button type="submit" class="btn btn-success">Guardar y generar configuración 🖨️</button>
+        <div style="margin-top:1.2rem">
+            <button type="submit" class="btn btn-success">Guardar impresora 🖨️</button>
         </div>
     </form>
 </div>
-
-{% endif %}
-
-{% if printer_config %}
+{% else %}
 <div class="card" style="margin-bottom:1.2rem">
     <h2>🖨️ Impresora térmica — SUC {{ printer_config.sucursal_id }} · {{ printer_config.store_name }}</h2>
     <p>
@@ -89,7 +61,7 @@
                 <tr><td>Token</td><td><code>{{ printer_config.token }}</code></td></tr>
                 <tr><td>Sucursal</td><td>{{ printer_config.sucursal_id }}</td></tr>
                 <tr><td>Destino</td><td>{{ printer_config.get_target_display }}</td></tr>
-                <tr><td>Este dispositivo</td><td>{% if device_mode == 'tablet' %}📱 Tablet (Touch){% else %}💻 PC (Escritorio){% endif %} · <a href="{% url 'pos_device_setup' %}?next={% url 'erp_settings' %}">cambiar</a></td></tr>
+                <tr><td>Modo del dispositivo</td><td>{% if device_mode == 'tablet' %}📱 Tablet (Touch){% else %}💻 PC (Escritorio){% endif %}</td></tr>
             </table>
             {% if printer_config.target == 'tablet' %}
                 <p style="margin-top:.8rem">
@@ -134,6 +106,26 @@
     </div>
 </div>
 {% endif %}
+
+<div class="card" style="margin-bottom:1.2rem;max-width:640px">
+    <h2>📱 Modo del dispositivo</h2>
+    <p class="muted">Elige si esta instancia usa la interfaz touch (tablet) o escritorio (PC).</p>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="device_mode">
+        <label style="display:flex;gap:.6rem;align-items:center;margin-top:.6rem">
+            <input type="radio" name="device_mode" value="pc" {% if device_mode == 'pc' %}checked{% endif %}>
+            <span><strong>💻 Escritorio</strong> — interfaz normal con teclado/mouse.</span>
+        </label>
+        <label style="display:flex;gap:.6rem;align-items:center;margin-top:.4rem">
+            <input type="radio" name="device_mode" value="tablet" {% if device_mode == 'tablet' %}checked{% endif %}>
+            <span><strong>📱 Touch</strong> — interfaz touch de pantalla grande.</span>
+        </label>
+        <div style="margin-top:1.2rem">
+            <button type="submit" class="btn btn-success">Guardar modo ⚙️</button>
+        </div>
+    </form>
+</div>
 
 <div class="grid-2">
     <div>
